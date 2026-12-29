@@ -51,6 +51,39 @@ def test_imperfect_memory_decay():
     assert memory_data.strength[fact.uid] == 0.5, "Memory strength should decay to half after one half-life"
 
 
+def test_imperfect_memory_forgotten_fact_leaves_no_strength():
+    """Test that a fact that decays away is removed from strength as well as LTM."""
+    # Arrange
+    memory = ImperfectMemory()
+    memory_data = MemoryData()
+    memory_data.ltm["food-123"] = MemoryFact(uid="food-123", tag="food", t0=0, value=None)
+    memory_data.strength["food-123"] = 0.02
+
+    # Act - One half-life takes the strength below the forgetting threshold
+    memory.tick(memory_data, ImperfectMemory.DECAY_HALF_LIFE, 100)
+
+    # Assert
+    assert not memory_data.ltm, "Fact should be forgotten"
+    assert not memory_data.strength, "Forgotten fact should not keep a strength"
+
+
+def test_imperfect_memory_recall_returns_strongest_facts():
+    """Test that recall keeps the strongest facts when more than k match."""
+    # Arrange
+    memory = ImperfectMemory()
+    memory.RETRIEVAL_NOISE_SD = 0.0  # Only strength decides the order
+    memory_data = MemoryData()
+    for uid, strength in [("weak", 0.1), ("strong", 100.0), ("medium", 1.0), ("faint", 0.05)]:
+        memory_data.ltm[uid] = MemoryFact(uid=uid, tag="food", t0=0, value=None)
+        memory_data.strength[uid] = strength
+
+    # Act
+    results = memory.recall(memory_data, MemQuery(k=2), 10)
+
+    # Assert
+    assert [fact.uid for fact in results] == ["strong", "medium"], "Should return the strongest facts first"
+
+
 def test_imperfect_memory_recall_with_where():
     """Test recalling facts with where condition."""
     # This test is expected to fail due to a bug in ImperfectMemory.recall

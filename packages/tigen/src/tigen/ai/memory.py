@@ -137,6 +137,7 @@ class ImperfectMemory(Memory):
             md.strength[uid] = s
         for uid in dead:
             md.ltm.pop(uid, None)
+            md.strength.pop(uid, None)
             for s in md.cue.values():
                 s.discard(uid)
 
@@ -144,7 +145,7 @@ class ImperfectMemory(Memory):
         rng = random.Random(md.rng_state)
         result_heap: list[
             tuple[float, MemoryFact]
-        ] = []  # Will store (-score, fact) pairs for min-heap behavior with max scores
+        ] = []  # Will store the k best (score, fact) pairs, with the weakest at index 0
 
         # Process candidates from both LTM and STM without materializing full lists
         def process_fact(f: MemoryFact):
@@ -159,11 +160,10 @@ class ImperfectMemory(Memory):
             noise = rng.gauss(0.0, self.RETRIEVAL_NOISE_SD)
             score = act + sim + noise
 
-            # Use negative score for min-heap to function as max-heap
             if len(result_heap) < q.k:
-                heapq.heappush(result_heap, (-score, f))
-            elif -score > result_heap[0][0]:
-                heapq.heappushpop(result_heap, (-score, f))
+                heapq.heappush(result_heap, (score, f))
+            elif score > result_heap[0][0]:
+                heapq.heappushpop(result_heap, (score, f))
 
         # Process long-term memory
         for f in md.ltm.values():
@@ -176,7 +176,7 @@ class ImperfectMemory(Memory):
         md.rng_state = rng.getrandbits(64)
 
         # Extract results in descending order of score
-        results = [f for _, f in sorted(result_heap, key=lambda x: x[0])]
+        results = [f for _, f in sorted(result_heap, key=lambda x: x[0], reverse=True)]
         return results
 
     def forget(self, md: MemoryData, uid: str) -> None:

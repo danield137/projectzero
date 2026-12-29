@@ -1,5 +1,8 @@
 from typing import List
 
+import pytest
+
+from tigen.common.logging import Verbosity
 from tigen.ecs.component import Component, IntComponent
 from tigen.ecs.core import ECS
 
@@ -121,3 +124,44 @@ def test_create_and_get_singleton():
     ecs.update_typed_singleton_component(singleton)
     updated = ecs.get_singleton_component(HealthComponent)
     assert updated.value == 200, "Should update the singleton component"
+
+
+def test_recreate_singleton_after_removal():
+    # Arrange
+    ecs = ECS()
+    config_id = ecs.create_singleton_entity("Config", [HealthComponent(100)])
+
+    # Act
+    ecs.remove_entity(config_id)
+    ecs.create_singleton_entity("Config", [HealthComponent(200)])
+
+    # Assert
+    assert ecs.get_singleton_component(HealthComponent).value == 200, "Should retrieve the new singleton"
+    with pytest.raises(AssertionError):
+        ecs.create_singleton_entity("Config", [HealthComponent(300)])
+
+
+def test_negative_entity_id_does_not_exist():
+    # Arrange
+    ecs = ECS()
+    entity_id = ecs.create_entity("TestEntity", [NameComponent("Last")])
+
+    # Act & Assert
+    assert not ecs.entity_exists(-1), "A negative id should not resolve to the last entity"
+    assert ecs.get_typed_component(-1, NameComponent) is None, "A negative id should have no components"
+    with pytest.raises(KeyError):
+        ecs.remove_entity(-1)
+    assert ecs.entity_exists(entity_id), "The last entity should not be removed"
+
+
+def test_update_component_with_debug_logging(caplog: pytest.LogCaptureFixture):
+    # Arrange
+    ecs = ECS(verbosity=Verbosity.DEBUG)
+    entity_id = ecs.create_entity("TestEntity", [NameComponent("Initial")])
+
+    # Act
+    ecs.update_typed_component(entity_id, NameComponent("Updated"), debug=True)
+
+    # Assert
+    assert ecs.get_typed_component(entity_id, NameComponent).value == "Updated", "Component should be updated"
+    assert "Updating" in caplog.text, "Update should be logged"

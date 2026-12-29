@@ -4,7 +4,6 @@
 #   Especially since deletion is sub-optimal, and we are not using any spatial partitioning.
 # - Memory: we are storing a lot of redundant data, e.g. we store the same component data in multiple places.
 #   Better memory management can be achieved either by using a more complex data structure, a database or a lower level language (with pointers).
-import json
 from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from typing import Any, TypeVar, cast
@@ -122,7 +121,7 @@ class ECS:
         :param component: the component to add to the entity
         :return: the entity id
         """
-        assert etype not in self.entities_by_type, (
+        assert not self.entities_by_type.get(etype), (
             f"Entity type {etype} already exists, can't create a singleton entity"
         )
         # potentially, hoist singletons (and their components) in to a more "hot cache" like structure
@@ -232,7 +231,7 @@ class ECS:
                 colored("Updating", "light_yellow"),
                 colored(comp_name, "light_magenta"),
                 colored(eid, "light_cyan"),
-                json.dumps(comp_data),
+                comp_data,
             )
         entity_components[comp_name] = comp_data
         self.components_by_type[comp_name][eid] = comp_data
