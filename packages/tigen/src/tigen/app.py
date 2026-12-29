@@ -288,9 +288,7 @@ class App:
                     if measuring:
                         wall_total = time.time() - wall_start
                         update_duration.setdefault("wall", []).append(wall_total)
-                        self.measurements = {
-                            k: v[-1] for k, v in update_duration.items() if v
-                        }
+                        self.measurements = {k: v[-1] for k, v in update_duration.items() if v}
 
                     self.simulation_time += 1
                     accumulator -= fixed_dt
@@ -306,9 +304,7 @@ class App:
                 for system in self._render_instances.values():
                     update_start = time.time()
                     system.update(self.simulation_time)
-                    update_duration["render:" + type(system).__name__].append(
-                        time.time() - update_start
-                    )
+                    update_duration["render:" + type(system).__name__].append(time.time() - update_start)
 
                 # --- Pace to target refresh rate ---
                 if frame_dt > 0:
@@ -454,10 +450,7 @@ class AppBuilder:
         with_fixed_systems() — use one or the other.
         """
         if self._fixed_systems is not None:
-            raise ValueError(
-                "Cannot call both with_systems() and with_fixed_systems(). "
-                "Use one or the other."
-            )
+            raise ValueError("Cannot call both with_systems() and with_fixed_systems(). Use one or the other.")
         self._fixed_systems = systems
         self._used_with_systems = True
         return self
@@ -469,10 +462,7 @@ class AppBuilder:
         Cannot be combined with with_systems() — use one or the other.
         """
         if self._used_with_systems:
-            raise ValueError(
-                "Cannot call both with_systems() and with_fixed_systems(). "
-                "Use one or the other."
-            )
+            raise ValueError("Cannot call both with_systems() and with_fixed_systems(). Use one or the other.")
         self._fixed_systems = systems
         return self
 
