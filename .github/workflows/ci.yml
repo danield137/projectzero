@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          enable-cache: false
+      - run: uv sync --all-groups
+
+      # Each check runs even if an earlier one failed, so one push shows every problem.
+      - name: Format
+        run: uv run ruff format --check packages/tigen/src packages/zero/src
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: uv run ruff check packages/tigen/src packages/zero/src
+      - name: Types
+        if: ${{ !cancelled() }}
+        run: |
+          uv run ty check packages/tigen/src packages/zero/src
+          uv run ty check --python-version 3.10 packages/tigen/src # the oldest version tigen supports
+      - name: Tests
+        if: ${{ !cancelled() }}
+        run: uv run pytest
+        timeout-minutes: 5
+      # The workspace needs Python 3.13, but the published tigen package supports 3.10 and later. The empty
+      # pythonpath overrides pytest.ini, which would otherwise test the source folder instead of the package.
+      - name: Tests of the tigen package on Python 3.10
+        if: ${{ !cancelled() }}
+        run: |
+          uv build --package tigen
+          uv run --isolated --no-project --python 3.10 --with dist/*.whl --with pytest pytest -o pythonpath= tests/tigen
+        timeout-minutes: 5
+      - name: Short simulation run
+        if: ${{ !cancelled() }}
+        run: uv run python run.py --headless -t 200
+        timeout-minutes: 5
+
+  benchmarks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the pull request merged into main, and main itself
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          enable-cache: false
+      - run: uv sync --all-groups
+      - name: Set up main without the pull request
+        run: |
+          git worktree add ../main HEAD^1
+          cd ../main
+          uv sync --all-groups
+      - name: Compare speed with main
+        run: uv run python -m perf.compare ../main
+        timeout-minutes: 10
