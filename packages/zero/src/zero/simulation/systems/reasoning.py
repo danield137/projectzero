@@ -73,17 +73,17 @@ def get_can_eat_fn(ecs: ECS) -> CanEatFn:
     return lambda eater_entity, food_id: can_eat_predicate(eater_entity, food_id, ecs)
 
 
-def precompute_edible_groups(ecs: ECS) -> dict[FoodType, dict[str, list[int]]]:
+def precompute_edible_groups(ecs: ECS) -> dict[FoodType, dict[str, dict[str, int]]]:
     """
     Pre-compute edible entities grouped by food type and species.
-    Returns: dict[FoodType, dict[species, list[entity_ids]]]
+    Returns: dict[FoodType, dict[species, dict[fact_uid, entity_id]]]
     """
-    edible_groups: dict[FoodType, dict[str, list[int]]] = defaultdict(lambda: defaultdict(list))
+    edible_groups: dict[FoodType, dict[str, dict[str, int]]] = defaultdict(lambda: defaultdict(dict))
 
     for food_id in ecs.get_entities_with_typed_component(EdibleComponent):
         edible_comp = ecs.get_typed_component(food_id, EdibleComponent)
         species = ecs.entities_by_id[food_id]
-        edible_groups[edible_comp.food_type][species].append(food_id)
+        edible_groups[edible_comp.food_type][species][f"food_{food_id}"] = food_id
 
     return edible_groups
 
@@ -95,7 +95,7 @@ def add_food_facts_for_eater(
     memory: MemoryComponent,
     brain_impl: Brain[PrimitiveGoal],
     simulation_time: int,
-    edible_groups: dict[FoodType, dict[str, list[int]]],
+    edible_groups: dict[FoodType, dict[str, dict[str, int]]],
     ecs: ECS,
 ) -> None:
     """
@@ -114,16 +114,19 @@ def add_food_facts_for_eater(
     for food_type in food_types_to_check:
         species_groups = edible_groups[food_type]
 
-        for species, food_ids in species_groups.items():
+        for species, foods in species_groups.items():
             # Check cannibalism rules
             if species == eater_species and not diet.allow_cannibalism:
                 continue
 
-            for food_id in food_ids:
+            # Fast path: the whole group is nearly always in long-term memory already
+            if foods.keys() <= memory.data.ltm.keys():
+                continue
+
+            for fid, food_id in foods.items():
                 if food_id == eater_id:  # Skip self
                     continue
 
-                fid = f"food_{food_id}"
                 if memory.data.exists(fid):  # Skip if already in memory
                     continue
 
@@ -216,7 +219,7 @@ class ReasoningAspect:
 
     @staticmethod
     def bind(
-        eid: int, ecs: ECS, simulation_time: int, edible_groups: dict[FoodType, dict[str, list[int]]]
+        eid: int, ecs: ECS, simulation_time: int, edible_groups: dict[FoodType, dict[str, dict[str, int]]]
     ) -> ReasoningAspect:
         activity = ecs.get_typed_component(eid, ActivityComponent)
         health_conditions = ecs.get_typed_component(eid, WellbeingComponent)
