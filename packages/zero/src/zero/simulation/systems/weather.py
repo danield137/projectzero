@@ -16,16 +16,16 @@ class WeatherSystem(System):
 
     def generate_weather_conditions(self, config: EntitiesConfigComponent) -> WeatherConditionsComponent:
         temperature = random.randint(
-            config[EntityTypes.WEATHER][WeatherConditionsComponent]["temperature"]["min"],
-            config[EntityTypes.WEATHER][WeatherConditionsComponent]["temperature"]["max"],
+            int(config[EntityTypes.WEATHER][WeatherConditionsComponent]["temperature"]["min"]),
+            int(config[EntityTypes.WEATHER][WeatherConditionsComponent]["temperature"]["max"]),
         )
         precipitation = random.randint(
-            config[EntityTypes.WEATHER][WeatherConditionsComponent]["precipitation"]["min"],
-            config[EntityTypes.WEATHER][WeatherConditionsComponent]["precipitation"]["max"],
+            int(config[EntityTypes.WEATHER][WeatherConditionsComponent]["precipitation"]["min"]),
+            int(config[EntityTypes.WEATHER][WeatherConditionsComponent]["precipitation"]["max"]),
         )
         sunlight = random.randint(
-            config[EntityTypes.WEATHER][WeatherConditionsComponent]["sunlight"]["min"],
-            config[EntityTypes.WEATHER][WeatherConditionsComponent]["sunlight"]["max"],
+            int(config[EntityTypes.WEATHER][WeatherConditionsComponent]["sunlight"]["min"]),
+            int(config[EntityTypes.WEATHER][WeatherConditionsComponent]["sunlight"]["max"]),
         )
         return WeatherConditionsComponent(precipitation, temperature, sunlight)
 
