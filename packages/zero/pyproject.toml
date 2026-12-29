@@ -10,7 +10,7 @@ dependencies = [
     "termcolor>=2.5.0",
     "psutil>=7.2.1",
 ]
-requires-python = "==3.10.*"
+requires-python = "==3.13.*"
 license = "MIT"
 
 [tool.uv.sources]
