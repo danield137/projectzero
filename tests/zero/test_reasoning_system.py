@@ -1,6 +1,7 @@
 from typing import Any, Dict, cast
 
 from zero.ai.primitive import PrimitiveGoal
+from tigen.ai.memory import MemoryFact
 from tigen.ecs.core import ECS
 from zero.simulation.components import (
     BrainComponent,
@@ -201,3 +202,38 @@ def test_omnivore_humans_can_eat_both_plants_and_animals(ecs: ECS):
 
     assert plant_in_memory, "Plant should be added to memory as food for omnivore human"
     assert animal_in_memory, "Animal should be added to memory as food for omnivore human"
+
+
+def test_new_foods_are_added_in_order_after_known_ones(ecs: ECS):
+    """Test that new foods join known ones in creation order, since animals eat the first food they recall."""
+    # arrange
+    rs = ReasoningSystem()
+    rs.init_system(ecs)
+    animal_id = ecs.create_entity(*EntitiesFactory.create_animal("Animal"))
+    plant_ids = [ecs.create_entity(*EntitiesFactory.create_plant(f"Plant{i}")) for i in range(10)]
+    rs.update(0)
+
+    # act
+    plant_ids += [ecs.create_entity(*EntitiesFactory.create_plant(f"NewPlant{i}")) for i in range(10)]
+    rs.update(1)
+
+    # assert
+    memory = ecs.get_typed_component(animal_id, MemoryComponent)
+    assert list(memory.data.ltm) == [f"food_{plant_id}" for plant_id in plant_ids]
+
+
+def test_food_in_short_term_memory_counts_as_known(ecs: ECS):
+    """Test that a food held only in short-term memory is not added a second time."""
+    # arrange
+    rs = ReasoningSystem()
+    rs.init_system(ecs)
+    animal_id = ecs.create_entity(*EntitiesFactory.create_animal("Animal"))
+    plant_id = ecs.create_entity(*EntitiesFactory.create_plant("Plant"))
+    memory = ecs.get_typed_component(animal_id, MemoryComponent)
+    memory.data.stm.append(MemoryFact(f"food_{plant_id}", "food", 0, {"owned": True, "id": plant_id}))
+
+    # act
+    rs.update(0)
+
+    # assert
+    assert not memory.data.ltm, "Food already in short-term memory should not be added to long-term memory"
