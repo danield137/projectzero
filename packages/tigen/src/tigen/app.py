@@ -167,9 +167,11 @@ class App:
         self.simulation_time += 1
 
     def run(self, max_ticks: int | None = None, debug_mode: bool = True) -> None:
-        if debug_mode:
-            tracemalloc.start()
+        """Set up the app, then run the loop.
 
+        debug_mode logs timings and memory stats. To see the heap size there too, call
+        tracemalloc.start() first; tracing makes a run more than twice as slow.
+        """
         logging.sim_time_var.set(-1)
         logger.info("Setting up app")
         self.setup()
@@ -392,10 +394,10 @@ class App:
                 except (ImportError, AttributeError):
                     rss = "N/A"
 
-            try:
+            if tracemalloc.is_tracing():
                 current, _ = tracemalloc.get_traced_memory()
                 heap = human_readable_bytes(current)
-            except RuntimeError:
+            else:
                 heap = "N/A"
 
             used, holes, max_frag = self.ecs_memory_stats()

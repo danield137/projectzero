@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import logging
+import re
+import tracemalloc
+
 import pytest
 from tigen.app import App, AppBuilder
 from tigen.config import RunConfiguration
@@ -439,3 +443,34 @@ class TestLifecycle:
         )
         app.run(max_ticks=100, debug_mode=False)
         assert app.simulation_time <= 5  # should stop around tick 3-4
+
+
+# ---------------------------------------------------------------------------
+# Memory tracing
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def debug_log(caplog):
+    """Captures debug logs, with memory tracing off before and after the test."""
+    caplog.set_level(logging.DEBUG, logger="zero")
+    tracemalloc.stop()
+    yield caplog
+    tracemalloc.stop()
+
+
+class TestMemoryTracing:
+    def test_run_does_not_start_tracing(self, debug_log):
+        """A default run still logs memory stats, but has no heap size to report."""
+        app = _build_simple()
+        app.run(max_ticks=1)
+
+        assert not tracemalloc.is_tracing()
+        assert "heap: N/A | ECS used:" in debug_log.text
+
+    def test_heap_size_logged_while_tracing(self, debug_log):
+        """Starting tracemalloc before run() puts a real heap size in the debug logs."""
+        app = _build_simple()
+        tracemalloc.start()
+        app.run(max_ticks=1)
+
+        assert re.search(r"heap: [1-9][\d.]* [KM]?B \| ECS used:", debug_log.text)

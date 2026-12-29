@@ -84,6 +84,7 @@ python run.py [options]
   -t, --ticks N         Run for N ticks (default: unlimited)
   -r, --release         Disable debug/memory tracking
   --headless            Run without TUI dashboard
+  --trace-memory        Show the heap size in headless debug logs (more than 2x slower)
   --refresh-rate FPS    TUI refresh rate in FPS (default: 10)
 ```
 

@@ -1,4 +1,5 @@
 import argparse
+import tracemalloc
 
 from tigen.config import RunConfiguration
 from zero import create_app
@@ -15,6 +16,11 @@ def main():
         help="Run without TUI dashboard (headless mode)"
     )
     parser.add_argument(
+        "--trace-memory",
+        action="store_true",
+        help="Show the heap size in headless debug logs (more than 2x slower)"
+    )
+    parser.add_argument(
         "--refresh-rate",
         type=float,
         default=10.0,
@@ -22,6 +28,8 @@ def main():
     )
 
     args = parser.parse_args()
+    if args.trace_memory and (args.release or not args.headless):
+        parser.error("--trace-memory needs --headless and can't be used with --release")
 
     config = RunConfiguration(debug_entity_id=args.debug)
 
@@ -39,6 +47,8 @@ def main():
             measurements=True,
         )
 
+    if args.trace_memory:
+        tracemalloc.start()
     app.run(max_ticks=args.ticks, debug_mode=not args.release)
 
 
