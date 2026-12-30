@@ -143,40 +143,20 @@ class ImperfectMemory(Memory):
 
     def recall(self, md: MemoryData, q: MemQuery, now: int) -> list[MemoryFact]:
         rng = random.Random(md.rng_state)
-        result_heap: list[
-            tuple[float, MemoryFact]
-        ] = []  # Will store the k best (score, fact) pairs, with the weakest at index 0
 
-        # Process candidates from both LTM and STM without materializing full lists
-        def process_fact(f: MemoryFact):
-            if q.where and not q.where(f):
-                return
-
+        def score(f: MemoryFact) -> float:
             base = md.strength.get(f.uid, 0.01)
             act = math.log(base / (now - f.t0 or 1e-9))
             sim = 0.0
             if q.ctx and f.ctx is not None:
                 sim = cosine(q.ctx, f.ctx)
             noise = rng.gauss(0.0, self.RETRIEVAL_NOISE_SD)
-            score = act + sim + noise
+            return act + sim + noise
 
-            if len(result_heap) < q.k:
-                heapq.heappush(result_heap, (score, f))
-            elif score > result_heap[0][0]:
-                heapq.heappushpop(result_heap, (score, f))
-
-        # Process long-term memory
-        for f in md.ltm.values():
-            process_fact(f)
-
-        # Process short-term memory
-        for f in md.stm:
-            process_fact(f)
-
+        # Candidates from both LTM and STM, without materializing full lists
+        candidates = (f for facts in (md.ltm.values(), md.stm) for f in facts if not q.where or q.where(f))
+        results = heapq.nlargest(q.k, candidates, key=score)
         md.rng_state = rng.getrandbits(64)
-
-        # Extract results in descending order of score
-        results = [f for _, f in sorted(result_heap, key=lambda x: x[0], reverse=True)]
         return results
 
     def forget(self, md: MemoryData, uid: str) -> None:

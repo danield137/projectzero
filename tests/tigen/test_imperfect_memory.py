@@ -84,6 +84,23 @@ def test_imperfect_memory_recall_returns_strongest_facts():
     assert [fact.uid for fact in results] == ["strong", "medium"], "Should return the strongest facts first"
 
 
+def test_imperfect_memory_recall_with_equal_scores():
+    """Test that facts with the same score can be ranked, keeping the oldest first."""
+    # Arrange
+    memory = ImperfectMemory()
+    memory.RETRIEVAL_NOISE_SD = 0.0  # Without noise, equally strong facts get the same score
+    memory_data = MemoryData()
+    for uid, strength in [("weak", 0.1), ("first", 1.0), ("second", 1.0), ("third", 1.0)]:
+        memory_data.ltm[uid] = MemoryFact(uid=uid, tag="food", t0=0, value=None)
+        memory_data.strength[uid] = strength
+
+    # Act
+    results = memory.recall(memory_data, MemQuery(k=2), 10)
+
+    # Assert
+    assert [fact.uid for fact in results] == ["first", "second"], "Should return the oldest of the equal facts"
+
+
 def test_imperfect_memory_recall_with_where():
     """Test recalling facts with where condition."""
     # This test is expected to fail due to a bug in ImperfectMemory.recall
