@@ -119,6 +119,12 @@ class GenerationalContainer(Container, Generic[T]):
             return None
         return self._items[idx]
 
+    def replace(self, handle: Handle, item: T) -> None:
+        """Swap the item behind a handle for another one, in the same slot."""
+        if self.get(handle) is None:
+            raise ValueError("Invalid or stale handle")
+        self._items[handle[0]] = item
+
     def try_insert_at(self, index: int, item: T) -> Handle | None:
         """Insert item at a specific index. Returns Handle or None if slot is occupied."""
         if index >= len(self._items):
@@ -288,14 +294,12 @@ class GenerationalDict(Container, Generic[K, V]):
         self._key_to_handle: dict[K, Handle] = {}
 
     def __setitem__(self, key: K, value: V) -> None:
-        # To maintain correct generation, we remove the old entry if it exists, and then add the new one.
-        if key in self._key_to_handle:
-            existing = self._container.get(self._key_to_handle[key])
-            if existing is not None and value == existing:
-                # optimization: if the value is the same, do nothing.
-                return
-            self.delete(key)  # Remove old entry if it exists.
-        self.add(key, value)
+        handle = self._key_to_handle.get(key)
+        if handle is None:
+            self.add(key, value)
+            return
+        # The entry has to stay in its slot: a loop could skip one that moves, or visit it twice.
+        self._container.replace(handle, Entry(key, value))
 
     def __getitem__(self, key: K) -> V:
         try:
