@@ -77,7 +77,7 @@ For every user turn, execute this cycle unless a Memory Action is triggered:
 # 3. Project Context: Project Zero
 
 * **Goal**: Educational simulation sandbox for learning game design, ECS architecture, and AI in games.
-* **Tech Stack**: Python 3.13 (3.10+ for `tigen`), Pytest, Black (120 chars).
+* **Tech Stack**: Python 3.13, Pytest, Black (120 chars).
 * **Key Areas**:
     * **ECS Core**: Foundational architecture.
     * **AI**: Brain, Memory, Reasoning.
@@ -95,7 +95,7 @@ For every user turn, execute this cycle unless a Memory Action is triggered:
 ## 4.2 Rust-Ready Python
 * **Goal**: Ensure knowledge/code is transferable to Rust.
 * **Rules**:
-    * Use strict type hints (Python 3.10+).
+    * Use strict type hints (Python 3.13+).
     * Avoid circular references.
     * Avoid dynamic attribute patching.
     * Design data structures as if a Borrow Checker exists.

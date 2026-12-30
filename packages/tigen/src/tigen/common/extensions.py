@@ -13,7 +13,7 @@ def debug_enabled() -> bool:
         pass
 
     try:
-        if sys.monitoring.get_tool(sys.monitoring.DEBUGGER_ID) is not None:  # type: ignore
+        if sys.monitoring.get_tool(sys.monitoring.DEBUGGER_ID) is not None:
             return True
     except AttributeError:
         pass

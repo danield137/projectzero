@@ -8,7 +8,6 @@ format:
 check:
 	ruff check packages/tigen/src packages/zero/src --fix
 	ty check packages/tigen/src packages/zero/src
-	ty check --python-version 3.10 packages/tigen/src
 
 test:
 	pytest
