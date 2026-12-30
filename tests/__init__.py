@@ -2,7 +2,6 @@ from typing import Callable, List, Tuple
 
 from tigen.ecs.core import ECS
 from tigen.ecs.system import System
-from zero.simulation.entities import EntitiesFactory
 
 
 def run_simulation_until(
@@ -30,5 +29,8 @@ def run_simulation_until(
 
 
 def add_singleton_components(ecs: ECS):
+    # Imported here so that tigen's own tests run without zero.
+    from zero.simulation.entities import EntitiesFactory
+
     ecs.create_singleton_entity(*EntitiesFactory.metadata_entity())
     ecs.create_singleton_entity(*EntitiesFactory.create_config_entity())

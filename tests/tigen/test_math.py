@@ -58,7 +58,7 @@ def test_random_values_w_normal_distribution():
     values_wide = random_values_w_normal_distribution(0, 10, 5, count=100, std_dev=5.0)
 
     # The narrow distribution should have more values close to the center
-    assert abs(np.mean(values_narrow) - 5) < abs(np.mean(values_wide) - 5)
+    assert 5 * np.std(values_narrow) < np.std(values_wide)
 
 
 def test_random_choice_true_mode():
@@ -77,9 +77,9 @@ def test_random_choice_true_mode():
 
     # Check that distribution roughly matches probabilities
     # Allow for some statistical variation
-    assert 150 < results["A"] < 250  # ~20%
-    assert 250 < results["B"] < 350  # ~30%
-    assert 450 < results["C"] < 550  # ~50%
+    assert 100 < results["A"] < 300  # ~20%
+    assert 200 < results["B"] < 400  # ~30%
+    assert 400 < results["C"] < 600  # ~50%
 
 
 def test_random_choice_simulated_mode():

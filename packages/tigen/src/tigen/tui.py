@@ -473,7 +473,7 @@ class _DashboardRenderer:
             trend = stats["trend"] if stats else ""
             text = f"{trend}  {'Wall:':<7}  {wall_ms:.2f}ms  ({tps:.0f} t/s)"
             with contextlib.suppress(curses.error):
-                self.stdscr.addstr(row, col + 2, text[:width - 2], curses.A_DIM)
+                self.stdscr.addstr(row, col + 2, text[: width - 2], curses.A_DIM)
             row += 1
 
         if cpu_ms > 0 and row < max_y:
@@ -482,7 +482,7 @@ class _DashboardRenderer:
             trend = stats["trend"] if stats else ""
             text = f"{trend}  {'CPU:':<7}  {cpu_ms:.2f}ms"
             with contextlib.suppress(curses.error):
-                self.stdscr.addstr(row, col + 2, text[:width - 2], curses.A_DIM)
+                self.stdscr.addstr(row, col + 2, text[: width - 2], curses.A_DIM)
             row += 1
 
         row += 1  # blank line before refresh
@@ -504,13 +504,13 @@ class _DashboardRenderer:
                     else:
                         fps_color = curses.color_pair(2)  # red
                     text = f"  {'Refresh:':<7} {time_str} {actual_fps:.1f}/{self.target_fps:.0f} fps"
-                    self.stdscr.addstr(row, col + 2, text[:width - 2], curses.A_DIM)
+                    self.stdscr.addstr(row, col + 2, text[: width - 2], curses.A_DIM)
                     fps_val = f"{actual_fps:.1f}"
                     fps_offset = 11 + len(time_str)
                     self.stdscr.addstr(row, col + 2 + fps_offset, fps_val, fps_color)
                 else:
                     text = f"  {'Refresh:':<7} {time_str} ({actual_fps:.1f} fps)"
-                    self.stdscr.addstr(row, col + 2, text[:width - 2], curses.A_DIM)
+                    self.stdscr.addstr(row, col + 2, text[: width - 2], curses.A_DIM)
             row += 1
 
         # Per-system breakdown
@@ -534,7 +534,7 @@ class _DashboardRenderer:
                 trend = stats["trend"] if stats else ""
                 text = f"{trend}  {short_name:<9}  {ms:>6.2f}ms  {pct:>3.0f}%"
                 with contextlib.suppress(curses.error):
-                    self.stdscr.addstr(row, col + 2, text[:width - 2], curses.A_DIM)
+                    self.stdscr.addstr(row, col + 2, text[: width - 2], curses.A_DIM)
                 row += 1
 
         return row
@@ -546,7 +546,7 @@ class _DashboardRenderer:
         history = self._histories.setdefault(key, [])
         history.append(value)
         if len(history) > self._history_max:
-            self._histories[key] = history[-self._history_max:]
+            self._histories[key] = history[-self._history_max :]
 
     def _rolling_stats(self, key: str) -> dict[str, Any] | None:
         """Compute rolling avg, p95, peak, and trend arrow over recorded history.

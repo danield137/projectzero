@@ -45,15 +45,15 @@ class _ImmutableIterationContext(Generic[T]):
     current_position: int = 0
     deferred: dict[int, T] = field(default_factory=dict[int, T])
 
-class Container(Protocol):
-    def free_slots(self) -> int:
-        ...
 
-    def capacity(self) -> int:
-        ...
+class Container(Protocol):
+    def free_slots(self) -> int: ...
+
+    def capacity(self) -> int: ...
 
     def used_slots(self) -> int:
         return self.capacity() - self.free_slots()
+
 
 class GenerationalContainer(Container, Generic[T]):
     __slots__ = ("_items", "_generations", "_free_indices", "_immutable_contexts")
@@ -132,7 +132,6 @@ class GenerationalContainer(Container, Generic[T]):
         self._items[index] = item
         self._free_indices.discard(index)
         return (index, self._generations[index])
-
 
     def remove_at(self, index: int) -> None:
         """Remove item at a specific index."""
@@ -364,7 +363,6 @@ class GenerationalDict(Container, Generic[K, V]):
 
     def capacity(self) -> int:
         return self._container.capacity()
-
 
 
 class GenerationalDefaultDict(GenerationalDict[K, V]):
