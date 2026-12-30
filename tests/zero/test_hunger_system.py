@@ -102,6 +102,24 @@ def test_eating_nonexistent_food_no_effect(ecs: ECS) -> None:
     assert hunger.value >= initial_hunger, "Hunger should not decrease when eating nonexistent food"
 
 
+def test_newborn_is_not_eaten_in_place_of_a_finished_plant(ecs: ECS) -> None:
+    """Test that an animal whose plant is gone doesn't eat the next entity that is created."""
+    # arrange
+    hs = HungerSystem()
+    hs.init_system(ecs)
+    eater_id = ecs.create_entity(*EntitiesFactory.create_animal("Eater"))
+    plant_id = ecs.create_entity(*EntitiesFactory.create_plant("Plant"))
+    ecs.get_typed_component(eater_id, ActivityComponent).activity = EatingActivity(since=0, food=plant_id)
+
+    # act
+    ecs.remove_entity(plant_id)
+    newborn_id = ecs.create_entity(*EntitiesFactory.create_animal("Newborn"))
+    hs.update(1)
+
+    # assert
+    assert ecs.entity_exists(newborn_id), "The newborn should not be eaten"
+
+
 def test_eating_to_remove_starving(ecs: ECS) -> None:
     hs = HungerSystem()
     hs.init_system(ecs)

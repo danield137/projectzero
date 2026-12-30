@@ -8,7 +8,7 @@ A lightweight ECS (Entity Component System) based simulation engine.
 
 ## Features
 
-- **ECS Core** — Entity-Component-System architecture with generational IDs and efficient queries
+- **ECS Core** — Entity-Component-System architecture with IDs that are never used twice, and efficient queries
 - **AI Module** — Brain/context/memory abstractions for agent behavior
 - **Common Utilities** — Math helpers, logging, data structures (generational containers, running stats)
 - **Configurable** — Runtime configuration for simulation parameters

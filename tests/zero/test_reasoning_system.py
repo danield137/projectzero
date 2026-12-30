@@ -1,5 +1,6 @@
 from typing import Any, Dict, cast
 
+from zero.ai.actions import EatAction
 from zero.ai.primitive import PrimitiveGoal
 from tigen.ai.memory import MemoryFact
 from tigen.ecs.core import ECS
@@ -237,3 +238,26 @@ def test_food_in_short_term_memory_counts_as_known(ecs: ECS):
 
     # assert
     assert not memory.data.ltm, "Food already in short-term memory should not be added to long-term memory"
+
+
+def test_animal_finds_another_plant_after_its_first_one_is_gone(ecs: ECS):
+    """Test that a newborn doesn't take the place of a plant that an animal remembers as food."""
+    # arrange
+    rs = ReasoningSystem()
+    rs.init_system(ecs)
+    first_plant = ecs.create_entity(*EntitiesFactory.create_plant("First"))
+    second_plant = ecs.create_entity(*EntitiesFactory.create_plant("Second"))
+    animal_id = ecs.create_entity(*EntitiesFactory.create_animal("Animal"))
+    ecs.get_typed_component(animal_id, HungerComponent).value = 9.0
+    rs.update(0)
+    brain = ecs.get_typed_component(animal_id, BrainComponent)
+    assert brain.current_plan == [EatAction(first_plant)]
+
+    # act
+    ecs.remove_entity(first_plant)
+    ecs.create_entity(*EntitiesFactory.create_animal("Newborn"))
+    rs.update(1)  # finds out that the first plant is gone
+    rs.update(2)
+
+    # assert
+    assert brain.current_plan == [EatAction(second_plant)], "The animal should go for the second plant"

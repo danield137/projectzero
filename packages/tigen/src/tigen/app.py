@@ -10,7 +10,6 @@ from typing import cast
 from termcolor import colored
 
 from tigen.common import logging
-from tigen.common.ds.generational import Container
 from tigen.common.formatting import human_readable_bytes, human_readable_time_measurement
 from tigen.config import RunConfiguration, set_global_config
 from tigen.ecs.core import ECS
@@ -327,28 +326,11 @@ class App:
         for system in self._render_instances.values():
             system.shutdown()
 
-    def ecs_memory_stats(self) -> tuple[int, int, float]:
-        total_used = 0
-        total_holes = 0
-        max_fragmentation = 0.0
-
-        containers_to_check: list[Container] = []
-        containers_to_check.append(self.ecs.entities_by_id)
-        for container in self.ecs.components_by_type.values():
-            containers_to_check.append(container)
-        containers_to_check.append(self.ecs.components_by_entity)
-
-        for container in containers_to_check:
-            total_slots = container.capacity()
-            holes = container.free_slots()
-            used = container.used_slots()
-            total_used += used
-            total_holes += holes
-            if total_slots > 0:
-                fragmentation = holes / total_slots
-                max_fragmentation = max(max_fragmentation, fragmentation)
-
-        return total_used, total_holes, max_fragmentation
+    def ecs_memory_stats(self) -> int:
+        """How many entries the ECS holds, across all its dicts."""
+        ecs = self.ecs
+        by_type = sum(len(components) for components in ecs.components_by_type.values())
+        return len(ecs.entities_by_id) + len(ecs.components_by_entity) + by_type
 
     def _log_timings(
         self, durations: dict[str, list[float]], *, prefix: str = "TIMINGS", color: str | None = "grey"
@@ -396,18 +378,11 @@ class App:
             else:
                 heap = "N/A"
 
-            used, holes, max_frag = self.ecs_memory_stats()
-            total_slots = used + holes
-            avg_frag = (holes / total_slots * 100) if total_slots > 0 else 0
-
-            message = "MEM(%d):: RSS: %s, heap: %s | ECS used: %s, holes: %s (%.0f%%), max_frag: %.0f%%" % (
+            message = "MEM(%d):: RSS: %s, heap: %s | ECS used: %s" % (
                 self.simulation_time,
                 rss,
                 heap,
-                f"{used:,}",
-                f"{holes:,}",
-                avg_frag,
-                max_frag * 100,
+                f"{self.ecs_memory_stats():,}",
             )
             logger.debug(colored(message, "cyan"))
 

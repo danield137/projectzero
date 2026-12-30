@@ -128,6 +128,41 @@ def test_loop_does_not_repeat_entity_with_replaced_component():
     assert visited == [0, 1, 2, 3, 4, 5, 6, 7], "Every living entity should be visited once"
 
 
+def test_loop_does_not_visit_entity_created_while_it_runs():
+    # Arrange
+    ecs = ECS()
+    entity_ids = [ecs.create_entity("TestEntity", [PositionComponent(i, 0)]) for i in range(4)]
+
+    # Act - swap an entity that the loop has yet to reach for a new one
+    visited: List[int] = []
+    new_id = None
+    for entity_id in ecs.get_entities_with_typed_component(PositionComponent):
+        if not visited:
+            ecs.remove_entity(entity_ids[2])
+            new_id = ecs.create_entity("TestEntity", [PositionComponent(100, 0)])
+        visited.append(entity_id)
+
+    # Assert
+    assert visited == [0, 1, 3], "The loop should only visit entities that were there when it started"
+    next_loop = list(ecs.get_entities_with_typed_component(PositionComponent))
+    assert next_loop == [0, 1, 3, new_id], "The next loop should visit the new entity too"
+
+
+def test_id_of_removed_entity_is_never_used_again():
+    # Arrange
+    ecs = ECS()
+    old_id = ecs.create_entity("Plant", [NameComponent("Old")])
+
+    # Act
+    ecs.remove_entity(old_id)
+    new_id = ecs.create_entity("Animal", [NameComponent("New")])
+
+    # Assert
+    assert new_id != old_id, "A new entity should get a new id"
+    assert not ecs.entity_exists(old_id), "The old id should not point to the new entity"
+    assert ecs.get_typed_component(old_id, NameComponent) is None, "The old id should have no components"
+
+
 def test_add_component_after_creation():
     # Arrange
     ecs = ECS()

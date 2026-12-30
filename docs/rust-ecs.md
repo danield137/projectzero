@@ -1,5 +1,9 @@
 # Rust ECS — Design Direction
 
+> **Update, 2026-12-30:** The Python ECS doesn't use the generational containers any more. It keeps everything in
+> plain dicts and [never uses an ID twice](adr/ecs/2026-12-30-never-use-an-entity-id-twice.md). The numbers below are
+> from before that change, and Phase 1 would no longer make the ECS faster.
+
 ## Context
 
 tigen's ECS is implemented in pure Python. Profiling shows **~70% of tick time
@@ -102,7 +106,8 @@ Move entity management and component indexing into Rust. The Python `core.py`
 becomes a thin wrapper.
 
 **What moves to Rust:**
-- Entity creation/deletion with ID recycling
+- Entity creation/deletion. Slots can be recycled, but IDs can't, so an ID also
+  needs the generation of its slot
 - Component-to-entity indexing (`components_by_type`)
 - Entity-to-components indexing (`components_by_entity`)
 - `get_entities_with_component_type()` — returns entity ID iterators
