@@ -29,20 +29,17 @@ jobs:
       - name: Types
         if: ${{ !cancelled() }}
         run: uv run ty check packages/tigen/src packages/zero/src
-      - name: Types of tigen on Python 3.10, the oldest version it supports
-        if: ${{ !cancelled() }}
-        run: uv run ty check --python-version 3.10 packages/tigen/src
       - name: Tests
         if: ${{ !cancelled() }}
         run: uv run pytest
         timeout-minutes: 5
-      # The workspace needs Python 3.13, but the published tigen package supports 3.10 and later. The empty
+      # The workspace needs Python 3.13, but the published tigen package supports later versions too. The empty
       # pythonpath overrides pytest.ini, which would otherwise test the source folder instead of the package.
-      - name: Tests of the tigen package on Python 3.10
+      - name: Tests of the tigen package on Python 3.14
         if: ${{ !cancelled() }}
         run: |
           uv build --package tigen
-          uv run --isolated --no-project --python 3.10 --with dist/*.whl --with pytest pytest -o pythonpath= tests/tigen
+          uv run --isolated --no-project --python 3.14 --with dist/*.whl --with pytest pytest -o pythonpath= tests/tigen
         timeout-minutes: 5
       - name: Short simulation run
         if: ${{ !cancelled() }}

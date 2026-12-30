@@ -9,7 +9,7 @@ dependencies = [
     "numpy>=2.2.4",
     "termcolor>=2.5.0",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.13"
 readme = "README.md"
 license = "MIT"
 classifiers = [

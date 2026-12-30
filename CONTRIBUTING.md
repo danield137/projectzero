@@ -35,7 +35,7 @@ The codebase follows the **Entity Component System** pattern:
 | Imports | StdLib → Third-party → Project (absolute imports, sorted by isort) |
 | Naming | `PascalCase` classes, `snake_case` functions/vars |
 | Docstrings | Google-style. No top-level module docstrings. |
-| Type hints | Strict, Python 3.10+ syntax |
+| Type hints | Strict, Python 3.13+ syntax |
 
 ### Performance Guidelines
 
@@ -66,7 +66,7 @@ make test
 
 All three must pass cleanly.
 
-Every pull request runs the same checks, plus tigen's tests on Python 3.10, a short simulation run, and a speed comparison with `main`. The comparison fails if a benchmark needs over 10% more CPU time. To run it yourself:
+Every pull request runs the same checks, plus tigen's tests on Python 3.14, a short simulation run, and a speed comparison with `main`. The comparison fails if a benchmark needs over 10% more CPU time. To run it yourself:
 
 ```bash
 git worktree add ../main $(git merge-base HEAD origin/main)
