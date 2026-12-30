@@ -94,6 +94,40 @@ def test_get_entities_with_component():
     assert entities_with_position_type1 == [entity1], "Should return only Type1 entities with PositionComponent"
 
 
+def test_loop_does_not_skip_entity_with_replaced_component():
+    # Arrange
+    ecs = ECS()
+    entity_ids = [ecs.create_entity("TestEntity", [PositionComponent(i, 0)]) for i in range(6)]
+    ecs.remove_entity(entity_ids[1])  # leaves a free slot at the start
+
+    # Act - replace a component that the loop has yet to reach
+    visited: List[int] = []
+    for entity_id in ecs.get_entities_with_typed_component(PositionComponent):
+        if not visited:
+            ecs.update_typed_component(entity_ids[5], PositionComponent(50, 0))
+        visited.append(entity_id)
+
+    # Assert
+    assert visited == [0, 2, 3, 4, 5], "Every living entity should be visited once"
+
+
+def test_loop_does_not_repeat_entity_with_replaced_component():
+    # Arrange
+    ecs = ECS()
+    entity_ids = [ecs.create_entity("TestEntity", [PositionComponent(i, 0)]) for i in range(9)]
+
+    # Act - replace a component that the loop has just visited
+    visited: List[int] = []
+    for entity_id in ecs.get_entities_with_typed_component(PositionComponent):
+        visited.append(entity_id)
+        if visited == [0, 1]:
+            ecs.remove_entity(entity_ids[8])  # leaves a free slot at the end
+            ecs.update_typed_component(entity_id, PositionComponent(10, 0))
+
+    # Assert
+    assert visited == [0, 1, 2, 3, 4, 5, 6, 7], "Every living entity should be visited once"
+
+
 def test_add_component_after_creation():
     # Arrange
     ecs = ECS()
