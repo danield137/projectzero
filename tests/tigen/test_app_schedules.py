@@ -379,13 +379,15 @@ class TestPacedRun:
             ticks_per_second=1000,
             refresh_rate=1000,
         )
-        app.run(max_ticks=5, debug_mode=False)
+        # A frame runs at most 10 ticks, and the frame that reaches max_ticks doesn't render. So with 20 ticks,
+        # at least one frame renders, even if the machine stalls.
+        app.run(max_ticks=20, debug_mode=False)
 
         fixed = app._fixed_instances[FixedCounterSystem]
         render = app._render_instances[RenderCounterSystem]
 
-        # Fixed should have run exactly 5 times (ticks 0-4)
-        assert len(fixed.calls) == 5
+        # Fixed should have run exactly 20 times (ticks 0-19)
+        assert len(fixed.calls) == 20
         # Render runs at least once (it runs each frame, not each tick)
         assert len(render.calls) >= 1
 
