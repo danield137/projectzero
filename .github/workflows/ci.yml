@@ -3,6 +3,7 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  workflow_call: # release.yml runs the checks again before it publishes
 
 permissions:
   contents: read
@@ -41,12 +42,26 @@ jobs:
           uv build --package tigen
           uv run --isolated --no-project --python 3.14 --with dist/*.whl --with pytest pytest -o pythonpath= tests/tigen
         timeout-minutes: 5
+      - name: Tests of the tigen source package on Python 3.14
+        if: ${{ !cancelled() }}
+        run: uv run --isolated --no-project --python 3.14 --with dist/*.tar.gz --with pytest pytest -o pythonpath= tests/tigen
+        timeout-minutes: 5
       - name: Short simulation run
         if: ${{ !cancelled() }}
         run: uv run python run.py --headless -t 200
         timeout-minutes: 5
+      # release.yml publishes these files, so people get exactly what was tested above. This workflow sees the event of
+      # its caller, and release.yml runs on push.
+      - name: Keep the tested package for the release
+        if: ${{ github.event_name == 'push' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tigen
+          path: dist/*
+          if-no-files-found: error
 
   benchmarks:
+    if: ${{ github.event_name == 'pull_request' }} # a slowdown doesn't stop a merge, so it doesn't stop a release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

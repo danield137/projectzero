@@ -4,6 +4,10 @@ members = ["packages/*"]
 [tool.uv.sources]
 tigen = { workspace = true }
 
+[tool.uv]
+# Each hatchling version builds a slightly different wheel, and PyPI refuses a different wheel when a release is re-run.
+build-constraint-dependencies = ["hatchling==1.33.0"]
+
 [tool.ruff]
 line-length = 120
 
