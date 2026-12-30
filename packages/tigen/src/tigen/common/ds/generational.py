@@ -135,7 +135,7 @@ class GenerationalContainer(Container, Generic[T]):
 
     def remove_at(self, index: int) -> None:
         """Remove item at a specific index."""
-        if index >= len(self._items) or self._items[index] is None:
+        if self.get_at(index) is None:
             raise ValueError("Nothing at this index")
         for ctx in self._immutable_contexts:
             if ctx.current_position < index < ctx.snapshot_length:
@@ -146,9 +146,13 @@ class GenerationalContainer(Container, Generic[T]):
 
     def get_at(self, index: int) -> T | None:
         """Get item at a specific index."""
-        if index >= len(self._items):
+        if index < 0:
             return None
-        return self._items[index]
+        # This is the hottest call in the ECS, and catching IndexError is cheaper than checking len() every time.
+        try:
+            return self._items[index]
+        except IndexError:
+            return None
 
     def __getitem__(self, index: int) -> T:
         item = self.get_at(index)

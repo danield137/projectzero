@@ -34,6 +34,16 @@ def test_invalid_handle_operations():
         gc.remove(invalid_handle)
 
 
+def test_negative_index_is_empty():
+    gc = GenerationalContainer[str]()
+    gc.insert("A")
+    # A negative index should not wrap around to the last item.
+    assert gc.get_at(-1) is None
+    with pytest.raises(ValueError):
+        gc.remove_at(-1)
+    assert gc.get_at(0) == "A"
+
+
 def test_live_iteration_none_mode():
     gc = GenerationalContainer[str]()
     handles = [gc.insert(x) for x in ["A", "B", "C"]]
