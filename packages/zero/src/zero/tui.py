@@ -157,21 +157,33 @@ ZERO_DASHBOARD = TUIDashboard(
     context=_extract_context,
     perf_details=True,
     panels=[
-        Panel("Population", [
-            TextBlock(fn=_render_population),
-        ]),
-        Panel("Vitals (Avg)", [
-            Table(
-                headers=["", "Hunger", "Energy"],
-                fn=_vitals_rows,
-            ),
-        ]),
-        Panel("Activity", [
-            BarChart(fn=_activity_bars),
-        ]),
-        Panel("Weather", [
-            Metric("Sun", lambda ctx: f"{ctx.get('sunny_ratio', 0) * 100:.0f}%"),
-            Metric("Rain", lambda ctx: f"{ctx.get('precipitation', 0):.1f}"),
-        ]),
+        Panel(
+            "Population",
+            [
+                TextBlock(fn=_render_population),
+            ],
+        ),
+        Panel(
+            "Vitals (Avg)",
+            [
+                Table(
+                    headers=["", "Hunger", "Energy"],
+                    fn=_vitals_rows,
+                ),
+            ],
+        ),
+        Panel(
+            "Activity",
+            [
+                BarChart(fn=_activity_bars),
+            ],
+        ),
+        Panel(
+            "Weather",
+            [
+                Metric("Sun", lambda ctx: f"{ctx.get('sunny_ratio', 0) * 100:.0f}%"),
+                Metric("Rain", lambda ctx: f"{ctx.get('precipitation', 0):.1f}"),
+            ],
+        ),
     ],
 )

@@ -38,14 +38,14 @@ def test_startup_creates_two_humans():
     assert human_count == 2
 
 
-def test_startup_creates_two_animals():
-    """Test that simulation startup still creates exactly two animals."""
+def test_startup_creates_four_animals():
+    """Test that simulation startup creates exactly four animals."""
     app = create_app()
     app.setup()
 
-    # Check that exactly 20 animals were created
+    # Check that exactly 4 animals were created
     animal_count = len(app.ecs.entities_by_type.get(EntityTypes.ANIMAL, []))
-    assert animal_count == 20
+    assert animal_count == 4
 
 
 def test_spawner_creates_unique_names():

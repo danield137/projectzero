@@ -66,6 +66,15 @@ make test
 
 All three must pass cleanly.
 
+Every pull request runs the same checks, plus tigen's tests on Python 3.10, a short simulation run, and a speed comparison with `main`. The comparison fails if a benchmark needs over 10% more CPU time. To run it yourself:
+
+```bash
+git worktree add ../main $(git merge-base HEAD origin/main)
+(cd ../main && uv sync --all-groups)
+uv run python -m perf.compare ../main
+git worktree remove --force ../main
+```
+
 ## Testing
 
 - **Framework**: pytest

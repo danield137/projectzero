@@ -1,4 +1,6 @@
-from tigen_core import Counter
+import pytest
+
+Counter = pytest.importorskip("tigen_core", reason="the Rust crate isn't built").Counter
 
 
 def test_counter_starts_at_zero():

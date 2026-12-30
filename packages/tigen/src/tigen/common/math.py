@@ -27,9 +27,10 @@ def clamp(value: Number, min_value: float, max_value: float) -> Number:
         >>> clamp(1.4, 0, 1)
         1.0
     """
-    if value < min_value:
+    # ty 0.0.14 rejects these comparisons by mistake; newer versions accept them.
+    if value < min_value:  # ty: ignore[unsupported-operator]
         return type(value)(min_value)
-    if value > max_value:
+    if value > max_value:  # ty: ignore[unsupported-operator]
         return type(value)(max_value)
     return value
 
