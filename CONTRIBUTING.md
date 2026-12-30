@@ -101,7 +101,7 @@ If a release doesn't finish:
 - **It fails again, or the checks found a real problem:** merge a new version, together with the fix if it needs one.
 - **You don't want to publish it:** click **Reject**. If you change your mind within 30 days, choose **Re-run failed jobs**. After that, it takes a new version.
 
-An unfinished release has a branch, for example `unfinished-release-v0.6.0`. Only delete it if you won't finish that release.
+An unfinished release has a branch, for example `unfinished-release-v0.6.0-1a2b3c4`. Only delete it if you won't finish that release.
 
 PyPI knows this setup by two names: the file `release.yml` and the environment `pypi`. If you rename either one, change it in [tigen's settings on PyPI](https://pypi.org/manage/project/tigen/settings/publishing/) too. The [decision record](docs/adr/release/2026-12-29-publish-tigen-from-github.md) explains why it works this way.
 

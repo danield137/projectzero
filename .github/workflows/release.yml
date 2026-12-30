@@ -39,9 +39,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: true # for the push
-      # An earlier try at the same version may have left its branch behind, hence --force.
       - name: Keep a branch on this commit until it is tagged
-        run: git push --force origin "$GITHUB_SHA:refs/heads/unfinished-release-v$VERSION"
+        run: git push origin "$GITHUB_SHA:refs/heads/unfinished-release-v$VERSION-${GITHUB_SHA::7}"
         env:
           VERSION: ${{ needs.version.outputs.version }}
 
@@ -81,6 +80,9 @@ jobs:
           persist-credentials: true # for the push
       # Changes nothing if this was already done, and fails if the tag points to another commit.
       - name: Tag the commit and delete its branch
-        run: git push --atomic origin "$GITHUB_SHA:refs/tags/v$VERSION" ":refs/heads/unfinished-release-v$VERSION"
+        run: |
+          git push --atomic origin \
+            "$GITHUB_SHA:refs/tags/v$VERSION" \
+            ":refs/heads/unfinished-release-v$VERSION-${GITHUB_SHA::7}"
         env:
           VERSION: ${{ needs.version.outputs.version }}

@@ -70,7 +70,7 @@ sequenceDiagram
 * Good, because PyPI trusts the workflow itself, through [Trusted Publishing](https://docs.pypi.org/trusted-publishers/). There is no password or token to leak or renew.
 * Bad, because PyPI knows the workflow by its file name and environment. Renaming either one stops releases until the settings on PyPI are changed too.
 * Bad, because the build tool, hatchling, has to stay on one exact version. A re-run can build the package again, and PyPI only accepts a file twice if it is identical.
-* Bad, because an unfinished release has a branch, for example `unfinished-release-v0.6.0`. GitHub only lets a workflow tag a commit whose workflow files are also on some branch, and `main` may have other ones by the time Daniel approves. If they change in the first minute, before that branch exists, the release stops before anything is published.
+* Bad, because an unfinished release has a branch, for example `unfinished-release-v0.6.0-1a2b3c4`. GitHub only lets a workflow tag a commit whose workflow files are also on some branch, and `main` may have other ones by the time Daniel approves. If they change in the first minute, before that branch exists, the release stops before anything is published.
 * Bad, because fixing a version that failed its checks takes another new version. Only a new version starts a release.
 
 ### 4.3 Confirmation
