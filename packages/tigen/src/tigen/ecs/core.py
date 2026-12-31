@@ -38,7 +38,7 @@ class ECS:
     verbosity: int = Verbosity.WARNING
     tracked_entity: int | None = None
     focus_on_entity_type: str | None = None
-    immutable_entities: set[int] = set()
+    immutable_entities: set[int]
 
     def __init__(
         self,
@@ -51,6 +51,7 @@ class ECS:
         self.components_by_type: dict[str, GenerationalDict[int, Component]] = defaultdict(GenerationalDict)
         self.focus_on_entity_type = focus_on_entity_type
         self.verbosity = verbosity
+        self.immutable_entities = set()
 
     def entity_exists(self, eid: int) -> bool:
         """
@@ -148,6 +149,7 @@ class ECS:
                 colored(etype, "light_magenta"),
             )
         self.entities_by_id.remove_at(eid)
+        self.immutable_entities.discard(eid)
         self.entities_by_type[etype].discard(eid)
         entity_components = self.components_by_entity.get_at(eid)
         if entity_components:

@@ -146,6 +146,20 @@ def test_id_of_removed_entity_is_never_used_again():
     assert ecs.get_typed_component(new_id, NameComponent).value == "New", "The new entity should not be affected"
 
 
+def test_immutable_flag_only_affects_its_own_entity():
+    # Arrange
+    ecs, other_world = ECS(), ECS()
+    rock_id = ecs.create_entity("Rock", [HealthComponent(1)], mutable=False)
+    wolf_id = other_world.create_entity("Wolf", [HealthComponent(5)])
+
+    # Act & Assert
+    with pytest.raises(ValueError):
+        ecs.update_typed_component(rock_id, HealthComponent(2))
+    other_world.update_typed_component(wolf_id, HealthComponent(4))
+    ecs.remove_entity(rock_id)
+    assert not ecs.immutable_entities, "The flag should go away with its entity"
+
+
 def test_add_component_after_creation():
     # Arrange
     ecs = ECS()

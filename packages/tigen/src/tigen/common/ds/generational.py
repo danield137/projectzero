@@ -40,13 +40,13 @@ class _ImmutableIterationContext(Generic[T]):
     Per-iterator context for FULL mode. Records:
       - snapshot_length: the container length at iterator creation.
       - current_position: updated during iteration (the last index yielded).
-      - deferred: a dict mapping slot indices (within the snapshot) to the value
-                  that was present at the time of deletion.
+      - deferred: a dict mapping slot indices (within the snapshot) to the handle and
+                  the value that were present at the time of deletion.
     """
 
     snapshot_length: int
     current_position: int = 0
-    deferred: dict[int, T] = field(default_factory=dict[int, T])
+    deferred: dict[int, tuple[Handle, T]] = field(default_factory=dict[int, tuple[Handle, T]])
 
 
 class Container(Protocol):
@@ -112,7 +112,7 @@ class GenerationalContainer(Container, Generic[T]):
         for ctx in self._immutable_contexts:
             if ctx.current_position < idx < ctx.snapshot_length:
                 if self._items[idx] is not None and idx not in ctx.deferred:
-                    ctx.deferred[idx] = cast(T, self._items[idx])
+                    ctx.deferred[idx] = (handle, cast(T, self._items[idx]))
         self._items[idx] = None
         self._free_indices.add(idx)
 
@@ -129,18 +129,23 @@ class GenerationalContainer(Container, Generic[T]):
         self._items[handle & INDEX_MASK] = item
 
     def try_insert_at(self, handle: Handle, item: T) -> Handle | None:
-        """Insert item under the handle of another container. Returns Handle or None if slot is occupied."""
-        index = handle & INDEX_MASK
+        """Insert item under the handle of another container.
+
+        Returns the handle, or None if it is invalid, its slot is occupied, or it was used here before.
+        """
+        if handle < 0:
+            return None
+        index, gen = handle & INDEX_MASK, handle >> INDEX_BITS
         if index >= len(self._items):
             old_len = len(self._items)
             extension = index - old_len + 1
             self._items.extend([None] * extension)
-            self._generations.extend([0] * extension)
+            self._generations.extend([-1] * extension)  # no handle of these slots was used yet
             self._free_indices.update(range(old_len, index + 1))
-        if self._items[index] is not None:
+        if self._items[index] is not None or gen <= self._generations[index]:
             return None
         self._items[index] = item
-        self._generations[index] = handle >> INDEX_BITS
+        self._generations[index] = gen
         self._free_indices.discard(index)
         return handle
 
@@ -152,7 +157,7 @@ class GenerationalContainer(Container, Generic[T]):
         for ctx in self._immutable_contexts:
             if ctx.current_position < index < ctx.snapshot_length:
                 if self._items[index] is not None and index not in ctx.deferred:
-                    ctx.deferred[index] = cast(T, self._items[index])
+                    ctx.deferred[index] = (handle, cast(T, self._items[index]))
         self._items[index] = None
         self._free_indices.add(index)
 
@@ -204,12 +209,12 @@ class GenerationalContainer(Container, Generic[T]):
             try:
                 for i in range(snapshot_length):
                     local_ctx.current_position = i
-                    item = self._items[i]
+                    handle, item = self._generations[i] << INDEX_BITS | i, self._items[i]
                     if item is None and i in local_ctx.deferred:
-                        item = local_ctx.deferred[i]
+                        handle, item = local_ctx.deferred[i]
                     if skip_empty and item is None:
                         continue
-                    yield (self._generations[i] << INDEX_BITS | i, cast(T, item))
+                    yield (handle, cast(T, item))
             finally:
                 if local_ctx in self._immutable_contexts:
                     self._immutable_contexts.remove(local_ctx)
@@ -258,7 +263,7 @@ class GenerationalContainer(Container, Generic[T]):
                     # If the live slot is None, try to fetch deferred value.
                     item = self._items[i]
                     if item is None and i in local_ctx.deferred:
-                        item = local_ctx.deferred[i]
+                        _, item = local_ctx.deferred[i]
                     if skip_empty and item is None:
                         continue
                     yield item

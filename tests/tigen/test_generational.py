@@ -34,6 +34,24 @@ def test_invalid_handle_operations():
         gc.remove(invalid_handle)
 
 
+def test_try_insert_at_accepts_each_handle_only_once():
+    source, gc = GenerationalContainer[str](), GenerationalContainer[str]()
+    old = source.insert("A")
+    assert gc.try_insert_at(old, "a") == old
+    source.remove(old)
+    gc.remove(old)
+    new = source.insert("B")
+
+    # A used handle would come back to life, and a negative one would reserve millions of slots.
+    assert gc.try_insert_at(old, "b") is None
+    assert gc.try_insert_at(-1, "b") is None
+    assert gc.capacity() == 1
+
+    assert gc.try_insert_at(new, "b") == new
+    assert gc.get(old) is None
+    assert gc.get(new) == "b"
+
+
 def test_negative_index_is_empty():
     gc = GenerationalContainer[str]()
     gc.insert("A")
@@ -100,6 +118,19 @@ def test_full_isolation_mode():
     # Iterator should be exhausted
     with pytest.raises(StopIteration):
         next(it)
+
+
+def test_full_isolation_keeps_handles_of_removed_items():
+    gc = GenerationalContainer[str]()
+    handles = [gc.insert(x) for x in ["A", "B", "C"]]
+    it = gc.smart_enumerate(allowed_mutation=IsolationLevel.FULL)
+    assert next(it) == (handles[0], "A")
+
+    # Remove "B", use its slot again, and remove the replacement too.
+    gc.remove(handles[1])
+    gc.remove(gc.insert("New"))
+
+    assert list(it) == [(handles[1], "B"), (handles[2], "C")]
 
 
 def test_container_length():
