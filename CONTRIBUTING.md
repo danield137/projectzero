@@ -23,7 +23,7 @@ The dependency is one-way: `zero → tigen`. The engine has no knowledge of the 
 
 The codebase follows the **Entity Component System** pattern:
 
-- **Entities** — unique integer identifiers, nothing more
+- **Entities** — unique integer identifiers, nothing more. The ID of a removed entity is never used again.
 - **Components** — pure data (`slots=True` dataclasses). No logic. Single responsibility.
 - **Systems** — all logic lives here. Stateless. Batch processing via `update(time)`.
 

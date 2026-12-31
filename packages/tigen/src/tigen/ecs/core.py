@@ -38,7 +38,7 @@ class ECS:
     verbosity: int = Verbosity.WARNING
     tracked_entity: int | None = None
     focus_on_entity_type: str | None = None
-    immutable_entities: set[int] = set()
+    immutable_entities: set[int]
 
     def __init__(
         self,
@@ -51,6 +51,7 @@ class ECS:
         self.components_by_type: dict[str, GenerationalDict[int, Component]] = defaultdict(GenerationalDict)
         self.focus_on_entity_type = focus_on_entity_type
         self.verbosity = verbosity
+        self.immutable_entities = set()
 
     def entity_exists(self, eid: int) -> bool:
         """
@@ -84,8 +85,9 @@ class ECS:
         :param components: the components to add to the entity
         :return: the entity id
         """
-        handle = self.entities_by_id.insert(etype)
-        eid = handle[0]
+        # The id is the whole handle, so that it stops working once the entity is gone. The index alone would lead to
+        # the next entity in the same slot.
+        eid = self.entities_by_id.insert(etype)
         # for know, we debug the first animal we create
         if self.track_entity(eid):
             logger.warning("%s entity %s", colored("Debugging", "light_yellow"), colored(eid, "light_cyan"))
@@ -134,6 +136,7 @@ class ECS:
 
         *Note*: this DOES NOT remove the entity from every other element that might reference it.
         It is hard to implement this in python, and is not in the scope of this project.
+        Those references find nothing from then on, because the id is never used again.
 
         :param eid: the entity id
         """
@@ -146,6 +149,7 @@ class ECS:
                 colored(etype, "light_magenta"),
             )
         self.entities_by_id.remove_at(eid)
+        self.immutable_entities.discard(eid)
         self.entities_by_type[etype].discard(eid)
         entity_components = self.components_by_entity.get_at(eid)
         if entity_components:
@@ -252,10 +256,9 @@ class ECS:
         :return: the component data
         """
 
-        comp_name = comp_type.__name__
-        comp = self.get_component(eid, comp_name)
         # this can be None, but changing everything to handle None is a bit too much right now
-        return cast(T, comp)
+        # This is the most frequent lookup, and cast() would cost it another function call.
+        return self.get_component(eid, comp_type.__name__)  # ty: ignore[invalid-return-type]
 
     def get_singleton_component(self, comp_type: type[T]) -> T:
         """

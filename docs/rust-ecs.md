@@ -102,7 +102,7 @@ Move entity management and component indexing into Rust. The Python `core.py`
 becomes a thin wrapper.
 
 **What moves to Rust:**
-- Entity creation/deletion with ID recycling
+- Entity creation/deletion with slot recycling (the ID includes the slot's generation)
 - Component-to-entity indexing (`components_by_type`)
 - Entity-to-components indexing (`components_by_entity`)
 - `get_entities_with_component_type()` — returns entity ID iterators

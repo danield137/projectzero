@@ -37,7 +37,7 @@ def benchmark_generational() -> float:
         lst.insert(i)
 
     for i in range(half):
-        lst.remove((i, 0))
+        lst.remove(i)
 
     for i in range(half):
         lst.insert(i)
