@@ -4,8 +4,9 @@ from tigen.common import logging
 from tigen.ecs.core import ECS
 from tigen.ecs.system import System
 
-from zero.simulation.components import (  # BirthdayComponent,
+from zero.simulation.components import (
     ActivityComponent,
+    BirthdayComponent,
     EnergyComponent,
     FamilyComponent,
     Gender,
@@ -18,6 +19,11 @@ from zero.simulation.components import (  # BirthdayComponent,
 )
 
 logger = logging.get_logger()
+
+
+def is_old_enough(eid: int, simulation_time: int, ecs: ECS) -> bool:
+    age = simulation_time - ecs.get_typed_component(eid, BirthdayComponent).value
+    return age >= ecs.get_typed_component(eid, ReproductiveComponent).fertility_age
 
 
 def find_mate(target_gender: Gender, eid: int, ecs: ECS) -> int | None:
@@ -40,6 +46,7 @@ class ReproductionSystem(System):
         # TODO: this needs to be more efficient. We need to have a pair-matching algorithm the respects certain conditions
         # at the moment, we get a worse-case O(n^2) complexity, which is not ideal
         reproductive_entities = self.ecs.get_entities_with_typed_component(ReproductiveComponent)
+        types_without_free_males: set[str] = set()  # one search in vain per type and tick is enough
         for entity in reproductive_entities:
             activity = self.ecs.get_typed_component(entity, ActivityComponent)
             if not isinstance(activity.activity, MatingActivity):
@@ -70,10 +77,15 @@ class ReproductionSystem(System):
             if current_health_conditions.pregnancy is not None:
                 # already pregnant
                 continue
+            if not is_old_enough(entity, simulation_time, self.ecs):
+                continue
             family = self.ecs.get_typed_component(entity, FamilyComponent)
             if family.mate is None:
                 # todo: social interactions need to be modeled as a separate system
                 # for the sake of this initial implementation, we just couple them randomly
+                etype = self.ecs.entities_by_id[entity]
+                if etype in types_without_free_males:
+                    continue
                 potential_mate = find_mate("M", entity, self.ecs)
                 if potential_mate is not None:
                     family.mate = potential_mate
@@ -81,6 +93,8 @@ class ReproductionSystem(System):
                     potential_mate_family.mate = entity
                     self.ecs.update_typed_component(entity, family)
                     self.ecs.update_typed_component(potential_mate, potential_mate_family)
+                else:
+                    types_without_free_males.add(etype)
                 continue
             mate = family.mate
             still_alive = self.ecs.entity_exists(mate)
@@ -90,6 +104,8 @@ class ReproductionSystem(System):
                 continue
             if self.ecs.get_typed_component(mate, ReproductiveComponent).gender == repro.gender:
                 continue  # same gender can't make offspring (for now at least)
+            if not is_old_enough(mate, simulation_time, self.ecs):
+                continue
             energy = self.ecs.get_typed_component(entity, EnergyComponent)
             mate_energy = self.ecs.get_typed_component(mate, EnergyComponent)
             if energy is None or mate_energy is None:

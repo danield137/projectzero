@@ -40,7 +40,8 @@ class PrimitiveGoalSelector(GoalSelector[PrimitiveGoal]):
         goal = PrimitiveGoal.IDLE
         if ctx.hunger >= 0.8:
             goal = PrimitiveGoal.EAT
-        elif ctx.energy <= 0.2:
+        elif ctx.energy <= 0.2 or (ctx.is_sleeping and ctx.energy < 0.9):
+            # Sleep until rested: after one tick of sleep, the energy is already above 0.2.
             goal = PrimitiveGoal.SLEEP
         elif ctx.hunger < 0.6 and ctx.energy > 0.4 and not ctx.is_pregnant:
             # Relaxed conditions: hunger < 6.0 (not too hungry) and energy > 4.0 (enough energy)

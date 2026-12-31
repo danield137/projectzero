@@ -252,6 +252,7 @@ class ReasoningAspect:
             hunger=hunger.value / 10.0,
             energy=energy.value / 10.0,
             is_pregnant=is_pregnant,
+            is_sleeping=activity.activity.is_sleeping(),
             memory_data=memory.data,
             memory_engine=brain_impl.memory,
             rules=rules,
