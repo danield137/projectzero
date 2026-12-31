@@ -66,9 +66,10 @@ sequenceDiagram
 ### 4.2 Consequences
 
 * Good, because components can hold the ID of a removed entity without harm.
-* Good, because a handle takes less memory as one number than as a pair. The peak is 9% lower in zero, and 15% lower in the engine benchmark.
-* Neutral, because the check makes a lookup about 15 ns slower. Two small savings make up for it, so the benchmarks run as fast as before: `get_typed_component()` doesn't call `cast()` any more, and `GenerationalDict.keys()` doesn't build a pair for each key.
+* Good, because a handle takes less memory as one number than as a pair. The peak is 9% lower in zero, and 14% lower in the engine benchmark.
+* Neutral, because the check makes a lookup about 20 ns slower. Two small savings make up for it, so the benchmarks run as fast as before: `get_typed_component()` doesn't call `cast()` any more, and `GenerationalDict.keys()` doesn't build a pair for each key.
 * Bad, because the ID of an entity in a used slot is a big number, such as 268435458.
+* Bad, because an extreme crash leaves a bit more behind. If 99% of the entities die, the ECS keeps about 5% more memory than before.
 * Bad, because more animals survive in zero, which makes its overpopulation worse.
 
 ### 4.3 Confirmation

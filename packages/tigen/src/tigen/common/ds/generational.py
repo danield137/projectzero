@@ -16,8 +16,8 @@ V = TypeVar("V")
 # A handle is one number: the index in the lowest 28 bits, and the generation above them.
 # 28 bits allow for 268 million slots, and keep most handles below 2**30, where Python calculates faster.
 Handle = int
-INDEX_MASK = (1 << 28) - 1
-NEXT_GENERATION = 1 << 28
+INDEX_BITS = 28
+INDEX_MASK = (1 << INDEX_BITS) - 1
 
 
 class IsolationLevel(Enum):
@@ -59,15 +59,14 @@ class Container(Protocol):
 
 
 class GenerationalContainer(Container, Generic[T]):
-    __slots__ = ("_items", "_handles", "_free_handles", "_immutable_contexts")
+    __slots__ = ("_items", "_generations", "_free_indices", "_immutable_contexts")
     _items: list[T | None]
-    _handles: list[Handle]
-    _free_handles: set[Handle]
+    _generations: list[int]
+    _free_indices: set[int]
     _immutable_contexts: list[_ImmutableIterationContext[T]]
     """
     A generic container that stores items in a list with per-slot generation counters.
     Insertions reuse free slots (bumping the generation), and deletions mark a slot as None.
-    Each slot knows its newest handle, so every lookup can tell a stale handle from a valid one.
 
     The smart_iter() method returns an iterator that obeys one of the three modes
     as controlled by IsolationLevel.
@@ -80,32 +79,31 @@ class GenerationalContainer(Container, Generic[T]):
 
     def __init__(self) -> None:
         self._items: list[T | None] = []
-        self._handles: list[Handle] = []
-        self._free_handles: set[Handle] = set()
+        self._generations: list[int] = []
+        self._free_indices: set[int] = set()
         self._immutable_contexts: list[_ImmutableIterationContext[T]] = []
 
     def free_slots(self) -> int:
-        return len(self._free_handles)
+        return len(self._free_indices)
 
     def capacity(self) -> int:
         return len(self._items)
 
     def insert(self, item: T) -> Handle:
-        if self._free_handles:
-            handle = self._free_handles.pop() + NEXT_GENERATION  # Invalidate any old handle.
-            idx = handle & INDEX_MASK
+        if self._free_indices:
+            idx = self._free_indices.pop()
             self._items[idx] = item
-            self._handles[idx] = handle
+            self._generations[idx] += 1  # Invalidate any old handle.
         else:
-            handle = len(self._items)
+            idx = len(self._items)
             self._items.append(item)
-            self._handles.append(handle)
+            self._generations.append(0)
 
-        return handle
+        return self._generations[idx] << INDEX_BITS | idx
 
     def remove(self, handle: Handle) -> None:
-        idx = handle & INDEX_MASK
-        if idx >= len(self._items) or self._handles[idx] != handle:
+        idx, gen = handle & INDEX_MASK, handle >> INDEX_BITS
+        if idx >= len(self._items) or self._generations[idx] != gen:
             raise ValueError("Invalid or stale handle")
         if self._items[idx] is None:
             raise ValueError("Item already deleted")
@@ -116,11 +114,11 @@ class GenerationalContainer(Container, Generic[T]):
                 if self._items[idx] is not None and idx not in ctx.deferred:
                     ctx.deferred[idx] = cast(T, self._items[idx])
         self._items[idx] = None
-        self._free_handles.add(self._handles[idx])
+        self._free_indices.add(idx)
 
     def get(self, handle: Handle) -> T | None:
-        idx = handle & INDEX_MASK
-        if idx >= len(self._items) or self._handles[idx] != handle:
+        idx, gen = handle & INDEX_MASK, handle >> INDEX_BITS
+        if idx >= len(self._items) or self._generations[idx] != gen:
             return None
         return self._items[idx]
 
@@ -134,15 +132,16 @@ class GenerationalContainer(Container, Generic[T]):
         """Insert item under the handle of another container. Returns Handle or None if slot is occupied."""
         index = handle & INDEX_MASK
         if index >= len(self._items):
-            new_handles = list(range(len(self._items), index + 1))
-            self._items.extend([None] * len(new_handles))
-            self._handles.extend(new_handles)
-            self._free_handles.update(new_handles)
+            old_len = len(self._items)
+            extension = index - old_len + 1
+            self._items.extend([None] * extension)
+            self._generations.extend([0] * extension)
+            self._free_indices.update(range(old_len, index + 1))
         if self._items[index] is not None:
             return None
-        self._free_handles.discard(self._handles[index])
         self._items[index] = item
-        self._handles[index] = handle
+        self._generations[index] = handle >> INDEX_BITS
+        self._free_indices.discard(index)
         return handle
 
     def remove_at(self, handle: Handle) -> None:
@@ -155,14 +154,14 @@ class GenerationalContainer(Container, Generic[T]):
                 if self._items[index] is not None and index not in ctx.deferred:
                     ctx.deferred[index] = cast(T, self._items[index])
         self._items[index] = None
-        self._free_handles.add(self._handles[index])
+        self._free_indices.add(index)
 
     def get_at(self, handle: Handle) -> T | None:
         """Get the item of a handle, or None if the handle is stale."""
         index = handle & INDEX_MASK
         # This is the hottest call in the ECS, and catching IndexError is cheaper than checking len() every time.
         try:
-            return self._items[index] if self._handles[index] == handle else None
+            return self._items[index] if self._generations[index] == handle >> INDEX_BITS else None
         except IndexError:
             return None
 
@@ -187,7 +186,7 @@ class GenerationalContainer(Container, Generic[T]):
             for i, item in enumerate(self._items):
                 if skip_empty and item is None:
                     continue
-                yield (self._handles[i], cast(T, item))
+                yield (self._generations[i] << INDEX_BITS | i, cast(T, item))
         elif allowed_mutation == IsolationLevel.ALLOW_DELETIONS:
             snapshot_length = len(self._items)
             frozen_free = {i for i, item in enumerate(self._items) if item is None}
@@ -197,7 +196,7 @@ class GenerationalContainer(Container, Generic[T]):
                 item = self._items[i]
                 if skip_empty and item is None:
                     continue
-                yield (self._handles[i], cast(T, item))
+                yield (self._generations[i] << INDEX_BITS | i, cast(T, item))
         elif allowed_mutation == IsolationLevel.FULL:
             snapshot_length = len(self._items)
             local_ctx = _ImmutableIterationContext[T](snapshot_length)
@@ -210,7 +209,7 @@ class GenerationalContainer(Container, Generic[T]):
                         item = local_ctx.deferred[i]
                     if skip_empty and item is None:
                         continue
-                    yield (self._handles[i], cast(T, item))
+                    yield (self._generations[i] << INDEX_BITS | i, cast(T, item))
             finally:
                 if local_ctx in self._immutable_contexts:
                     self._immutable_contexts.remove(local_ctx)
@@ -275,7 +274,7 @@ class GenerationalContainer(Container, Generic[T]):
 
     def __len__(self) -> int:
         # Return the number of used slots.
-        return len(self._items) - len(self._free_handles)
+        return len(self._items) - len(self._free_indices)
 
 
 @dataclass(slots=True, frozen=True)
