@@ -132,7 +132,7 @@ class HungerAspect:
         # TODO: Maybe change the way levels are increased/decreased to be less linear.
         # This would mean that values would gravitate towards a certain level (say, in the common case, H4_NEUTRAL),
         # and progress towards the extreme slows down as it approaches the edge. a.k.a. a sigmoid function, with say c=0.5.
-        if self.hunger.value < HungerLevel.H9_STARVING:
+        if not HungerLevel.H9_STARVING.value_over(self.hunger.value):
             return False
         duration = simulation_time - cast(WellbeingConditionComponent, self.wellbeing.hungry).since
         return duration > self.config[self.entity_type][HungerComponent]["time_to_starve"]
@@ -196,16 +196,15 @@ class HungerSystem(System):
             else:
                 hunger_aspect.adjust_hunger_naturally()
 
-            hunger = hunger_aspect.hunger.value
             if hunger_aspect.is_starving():
-                if hunger < HungerLevel.H7_VERY_HUNGRY:
+                if HungerLevel.H6_HUNGRY.value_under(hunger_aspect.hunger.value):
                     hunger_aspect.reset_starving()
             elif hunger_aspect.is_hungry():
-                if hunger < HungerLevel.H5_PECKISH:
+                if HungerLevel.H4_NEUTRAL.value_under(hunger_aspect.hunger.value):
                     hunger_aspect.reset_hungry()
                 elif hunger_aspect.should_hunger_turn_to_starving(simulation_time):
                     hunger_aspect.mark_starving_since(simulation_time)
-            elif hunger >= HungerLevel.H5_PECKISH:
+            elif HungerLevel.H5_PECKISH.value_over(hunger_aspect.hunger.value):
                 hunger_aspect.mark_hungry_since(simulation_time)
 
             self.ecs.update_typed_component(entity, hunger_aspect.hunger)

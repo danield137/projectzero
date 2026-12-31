@@ -15,6 +15,17 @@ def test_monotonic_enum_bounds():
     assert DemoEnum.from_float(4) == DemoEnum.HIGH, "Upper bound should clamp to HIGH"
 
 
+def test_each_enum_has_its_own_bounds():
+    """Test that the bounds of one enum are never used for another."""
+
+    class TenLevels(MonotonicEnum):
+        LOWEST = 0
+        HIGHEST = 9
+
+    assert DemoEnum.from_float(100) == DemoEnum.HIGH
+    assert TenLevels.from_float(100) == TenLevels.HIGHEST
+
+
 def test_monotonic_enum_from_float():
     """Test converting float values to enum instances."""
     # Test exact values

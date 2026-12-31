@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from enum import IntEnum
+from functools import cache
 from typing import TypeVar
 
 from tigen.common.math import clamp
@@ -15,6 +16,7 @@ class MonotonicEnum(IntEnum):
     """
 
     @classmethod
+    @cache
     def _bounds(cls) -> tuple[int, int]:
         """Get the minimum and maximum values defined in the enum."""
         values = [member.value for member in cls.__members__.values()]
