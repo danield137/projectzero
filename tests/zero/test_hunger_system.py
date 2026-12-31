@@ -1,16 +1,18 @@
 import math
 
+import pytest
 from tigen.ecs.core import ECS
 from zero.simulation.components import (
     ActivityComponent,
     CauseOfDeath,
     EatingActivity,
+    EntitiesConfigComponent,
     HungerComponent,
     StatsComponent,
     WellbeingComponent,
     WellbeingConditionComponent,
 )
-from zero.simulation.entities import EntitiesFactory
+from zero.simulation.entities import EntitiesFactory, EntityTypes
 from zero.simulation.systems.hunger import HungerAspect, HungerLevel, HungerSystem
 
 
@@ -48,6 +50,63 @@ def test_hunger_stages(ecs: ECS) -> None:
         hs.update(turn)
         turn += 1
     assert expected == actual, "Hunger levels did not progress as expected."
+
+
+@pytest.mark.parametrize(
+    ("level", "hungry", "starving"),
+    [
+        (HungerLevel.H0_STUFFED, False, False),
+        (HungerLevel.H4_NEUTRAL, False, False),
+        (HungerLevel.H5_PECKISH, True, False),
+        (HungerLevel.H8_RAVENOUS, True, False),
+        (HungerLevel.H9_STARVING, True, True),
+    ],
+)
+def test_only_high_hunger_leads_to_starving(ecs: ECS, level: HungerLevel, hungry: bool, starving: bool) -> None:
+    """Test when an animal that stays at the same hunger level gets hungry, and when it starts to starve."""
+    # arrange
+    hs = HungerSystem()
+    hs.init_system(ecs)
+    eid = ecs.create_entity(*EntitiesFactory.create_animal("Animal_1"))
+    config = ecs.get_singleton_component(EntitiesConfigComponent)
+    time_to_starve = int(config[EntityTypes.ANIMAL][HungerComponent]["time_to_starve"])
+
+    # act
+    was_hungry: list[bool] = []
+    was_starving: list[bool] = []
+    for turn in range(time_to_starve + 2):
+        ecs.get_typed_component(eid, HungerComponent).value = float(level)
+        hs.update(turn)
+        wellbeing = ecs.get_typed_component(eid, WellbeingComponent)
+        was_hungry.append(wellbeing.hungry is not None)
+        was_starving.append(wellbeing.starving is not None)
+
+    # assert
+    assert was_hungry == [hungry] * (time_to_starve + 2)
+    assert was_starving == [False] * (time_to_starve + 1) + [starving], "Starving should only start on the last turn"
+
+
+def test_starving_ends_before_hunger_does(ecs: ECS) -> None:
+    """Test that a starving animal is only hungry once it has eaten a bit, and fine once it has eaten enough."""
+    # arrange
+    hs = HungerSystem()
+    hs.init_system(ecs)
+    eid = ecs.create_entity(*EntitiesFactory.create_animal("Animal_1"))
+    hunger = ecs.get_typed_component(eid, HungerComponent)
+    wellbeing = ecs.get_typed_component(eid, WellbeingComponent)
+    wellbeing.hungry = WellbeingConditionComponent(0)
+    wellbeing.starving = WellbeingConditionComponent(0)
+
+    # act and assert
+    hunger.value = float(HungerLevel.H6_HUNGRY)
+    hs.update(1)
+    assert wellbeing.starving is None, "Starving should end"
+    hs.update(2)
+    assert wellbeing.hungry is not None, "The animal should still be hungry"
+
+    hunger.value = float(HungerLevel.H4_NEUTRAL)
+    hs.update(3)
+    assert wellbeing.hungry is None, "The animal should be fine again"
 
 
 def test_eating_to_reduce_hunger(ecs: ECS) -> None:
@@ -137,6 +196,8 @@ def test_eating_to_remove_starving(ecs: ECS) -> None:
     # mimic a few turn of starvation
     hs.update(turn)
     turn += 1
+    wellbeing = ecs.get_typed_component(eid, WellbeingComponent)
+    assert wellbeing.starving is not None, "Starving condition was removed before eating."
 
     # create actual food to eat and mark entity as eating
     food_id = ecs.create_entity(*EntitiesFactory.create_plant("TestFood"))

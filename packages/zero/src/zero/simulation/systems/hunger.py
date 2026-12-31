@@ -129,16 +129,11 @@ class HungerAspect:
         self.wellbeing.hungry = None
 
     def should_hunger_turn_to_starving(self, simulation_time: int) -> bool:
-        # TODO: this logic is somewhat flawed. hunger is set to be anything greater than H5_PECKISH,
-        # but starving is seemingly calculated as being hungry for a set amount of time (even though it is also a level).
-        # This means that if an entity is hungry for a long time, it will become starving, regardless of its level.
-        # This feels wrong, as we are mixing duration and level.
-        # This has two action items:
-        # 1. Change this function to check if the hunger level has been static for a certain amount of time AND
-        #    the hunger level is STARVING. It makes sense to make this a health condition if the "feeling" persists for a while.
-        # 2. Maybe change the way levels are increased/decreased to be less linear.
-        #    This would mean that values would gravitate towards a certain level (say, in the common case, H4_NEUTRAL),
-        #    and progress towards the extreme slows down as it approaches the edge. a.k.a. a sigmoid function, with say c=0.5.
+        # TODO: Maybe change the way levels are increased/decreased to be less linear.
+        # This would mean that values would gravitate towards a certain level (say, in the common case, H4_NEUTRAL),
+        # and progress towards the extreme slows down as it approaches the edge. a.k.a. a sigmoid function, with say c=0.5.
+        if not HungerLevel.H9_STARVING.value_over(self.hunger.value):
+            return False
         duration = simulation_time - cast(WellbeingConditionComponent, self.wellbeing.hungry).since
         return duration > self.config[self.entity_type][HungerComponent]["time_to_starve"]
 
@@ -202,14 +197,14 @@ class HungerSystem(System):
                 hunger_aspect.adjust_hunger_naturally()
 
             if hunger_aspect.is_starving():
-                if HungerLevel.H6_HUNGRY.value_over(hunger_aspect.hunger.value):
+                if HungerLevel.H6_HUNGRY.value_under(hunger_aspect.hunger.value):
                     hunger_aspect.reset_starving()
             elif hunger_aspect.is_hungry():
-                if HungerLevel.H4_NEUTRAL.value_over(hunger_aspect.hunger.value):
+                if HungerLevel.H4_NEUTRAL.value_under(hunger_aspect.hunger.value):
                     hunger_aspect.reset_hungry()
                 elif hunger_aspect.should_hunger_turn_to_starving(simulation_time):
                     hunger_aspect.mark_starving_since(simulation_time)
-            elif HungerLevel.H5_PECKISH.value_under(hunger_aspect.hunger.value):
+            elif HungerLevel.H5_PECKISH.value_over(hunger_aspect.hunger.value):
                 hunger_aspect.mark_hungry_since(simulation_time)
 
             self.ecs.update_typed_component(entity, hunger_aspect.hunger)
