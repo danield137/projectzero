@@ -33,6 +33,8 @@ from zero.simulation.functional.stat_ops import EntityType
 
 logger = logging.get_logger()
 
+BITE_SIZE = 0.1  # how much of a plant one animal or human eats per tick
+
 
 class HungerLevel(MonotonicEnum):
     H0_STUFFED = 0  # Recently ate; stomach painfully full
@@ -170,14 +172,14 @@ class HungerSystem(System):
                         logger.debug(
                             f"Entity {entity} is eating: {activity.activity}, {nutrition_multiplier}, {self.ecs.entities_by_id[eating_activity.food]}"
                         )
-                    hunger_aspect.adjust_hunger_from_eating(nutrition_multiplier)
 
                     # Handle different food sources
                     if self.ecs.entities_by_id[eating_activity.food] == EntityTypes.PLANT:
                         # Plants are consumed by reducing their size rather than being completely killed
                         growth = self.ecs.get_typed_component(eating_activity.food, GrowthComponent)
-                        size_consumed = 0.1
-                        growth.size = max(growth.size - size_consumed, 0.0)
+                        size_consumed = min(BITE_SIZE, growth.size)
+                        nutrition_multiplier *= size_consumed / BITE_SIZE
+                        growth.size -= size_consumed
                         self.ecs.update_typed_component(eating_activity.food, growth)
                         # Record food consumption for plant matter
                         stat_ops.record_plants_consumed(stats, size_consumed)
@@ -188,6 +190,8 @@ class HungerSystem(System):
 
                         # Remove the prey entity from ECS
                         self.ecs.remove_entity(eating_activity.food)
+
+                    hunger_aspect.adjust_hunger_from_eating(nutrition_multiplier)
                 else:
                     if self.config.debug_entity_id and entity == self.config.debug_entity_id:
                         logger.debug("Entity %s tried to eat non-existent!!!! food: %s", entity, eating_activity.food)

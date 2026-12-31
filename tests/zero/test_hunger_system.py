@@ -159,6 +159,31 @@ def test_animal_can_eat_its_fill(ecs: ECS) -> None:
     assert HungerLevel.H3_SATISFIED.value_under(hunger), f"Not satisfied after 20 turns of eating: {hunger}"
 
 
+def test_plant_only_feeds_what_is_left(ecs: ECS) -> None:
+    """Test that animals that share a small plant don't get more out of it than there is."""
+    # arrange
+    hs = HungerSystem()
+    hs.init_system(ecs)
+    plant_id = ecs.create_entity(*EntitiesFactory.create_plant("Plant"))
+    plant = ecs.get_typed_component(plant_id, GrowthComponent)
+    plant.size = 0.25  # two and a half bites
+    eaters = [ecs.create_entity(*EntitiesFactory.create_animal(f"Animal_{i}")) for i in range(4)]
+    for eid in eaters:
+        ecs.get_typed_component(eid, HungerComponent).value = 8.0
+        ecs.get_typed_component(eid, ActivityComponent).activity = EatingActivity(since=0, food=plant_id)
+
+    # act
+    hs.update(0)
+
+    # assert
+    nothing, half, *full = sorted(8.0 - ecs.get_typed_component(eid, HungerComponent).value for eid in eaters)
+    assert nothing <= 0, "The last animal finds nothing to eat"
+    assert full[0] == full[1] > 0, "Two animals get a full bite"
+    assert half == pytest.approx(full[0] / 2), "One animal gets half a bite"
+    assert plant.size == 0
+    assert ecs.get_singleton_component(StatsComponent).plants_consumed == pytest.approx(0.25)
+
+
 def test_eating_nonexistent_food_no_effect(ecs: ECS) -> None:
     """Test that eating nonexistent food does not reduce hunger."""
     # arrange
