@@ -38,4 +38,5 @@ class PrimitiveBrainContext(BrainContext):
     hunger: float
     energy: float
     is_pregnant: bool
+    is_sleeping: bool = False
     rules: PrimitiveWorldRules | None = None

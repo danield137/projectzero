@@ -7,12 +7,14 @@ from zero.simulation.components import (
     CauseOfDeath,
     EatingActivity,
     EntitiesConfigComponent,
+    GrowthComponent,
     HungerComponent,
     StatsComponent,
     WellbeingComponent,
     WellbeingConditionComponent,
 )
 from zero.simulation.entities import EntitiesFactory, EntityTypes
+from zero.simulation.systems.energy import EnergySystem
 from zero.simulation.systems.hunger import HungerAspect, HungerLevel, HungerSystem
 
 
@@ -132,6 +134,29 @@ def test_eating_to_reduce_hunger(ecs: ECS) -> None:
     hunger_post = ecs.get_typed_component(eid, HungerComponent).value
     # assert
     assert hunger_post < hunger_prior, "Hunger level did not decrease as expected."
+
+
+def test_animal_can_eat_its_fill(ecs: ECS) -> None:
+    """Test that eating makes an animal satisfied, although using energy makes it hungry at the same time."""
+    # arrange
+    es = EnergySystem()
+    es.init_system(ecs)
+    hs = HungerSystem()
+    hs.init_system(ecs)
+    eid = ecs.create_entity(*EntitiesFactory.create_animal("Animal_1"))
+    food_id = ecs.create_entity(*EntitiesFactory.create_plant("Plant"))
+    ecs.get_typed_component(food_id, GrowthComponent).size = 100.0
+    ecs.get_typed_component(eid, HungerComponent).value = float(HungerLevel.H8_RAVENOUS)
+    ecs.get_typed_component(eid, ActivityComponent).activity = EatingActivity(since=0, food=food_id)
+
+    # act
+    for turn in range(20):
+        es.update(turn)
+        hs.update(turn)
+
+    # assert
+    hunger = ecs.get_typed_component(eid, HungerComponent).value
+    assert HungerLevel.H3_SATISFIED.value_under(hunger), f"Not satisfied after 20 turns of eating: {hunger}"
 
 
 def test_eating_nonexistent_food_no_effect(ecs: ECS) -> None:

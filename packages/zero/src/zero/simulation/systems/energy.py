@@ -48,12 +48,12 @@ class EnergySystem(System):
             # this would require me to track the "sleep debt", and the bigger it is, the more energy is consumed (as a multiplier > 1)
             energy_gain = 1.0
             energy.set_clamped_value(energy.value + energy_gain)
-            hunger.set_clamped_value(hunger.value + 0.5)
+            hunger.set_clamped_value(hunger.value + 0.25)
         else:
             # TODO: differentiate between low energy activity and high energy activity ("active_drain_rate")
             energy_gain = -config[etype][EnergyComponent]["idle_drain_rate"]
             energy.set_clamped_value(energy.value + energy_gain)
-            hunger.set_clamped_value(hunger.value + 1.0)
+            hunger.set_clamped_value(hunger.value + 0.5)
 
         if EnergyLevel.E2_TIRED.value_under(energy.value):
             health_conditions.tired = WellbeingConditionComponent(simulation_time)

@@ -1,16 +1,19 @@
 from typing import Any, Dict, cast
 
+import pytest
 from zero.ai.actions import EatAction
 from zero.ai.primitive import PrimitiveGoal
 from tigen.ai.memory import MemoryFact
 from tigen.ecs.core import ECS
 from zero.simulation.components import (
+    ActivityComponent,
     BrainComponent,
     DietComponent,
     EnergyComponent,
     HungerComponent,
     MemoryComponent,
     PregnancyComponent,
+    SleepingActivity,
     WellbeingComponent,
 )
 from zero.simulation.entities import EntitiesFactory
@@ -57,6 +60,33 @@ def test_goal_selection_reproduce_conditions(ecs: ECS):
 
     # Test when pregnant
     assert set_conditions(3.0, 9.0, True) != PrimitiveGoal.REPRODUCE, "Should not reproduce when pregnant"
+
+
+@pytest.mark.parametrize(
+    ("asleep", "energy", "hunger", "expected"),
+    [
+        (True, 5.0, 3.0, PrimitiveGoal.SLEEP),  # not rested yet
+        (True, 9.5, 3.0, PrimitiveGoal.REPRODUCE),  # rested
+        (True, 5.0, 8.5, PrimitiveGoal.EAT),  # too hungry to sleep on
+        (False, 5.0, 3.0, PrimitiveGoal.REPRODUCE),  # awake, and not exhausted
+    ],
+)
+def test_sleeping_until_rested(ecs: ECS, asleep: bool, energy: float, hunger: float, expected: PrimitiveGoal):
+    """Test that a sleeping animal only gets up once it's rested or very hungry."""
+    # Arrange
+    rs = ReasoningSystem()
+    rs.init_system(ecs)
+    eid = ecs.create_entity(*EntitiesFactory.create_animal("Animal_1"))
+    ecs.get_typed_component(eid, EnergyComponent).value = energy
+    ecs.get_typed_component(eid, HungerComponent).value = hunger
+    if asleep:
+        ecs.get_typed_component(eid, ActivityComponent).activity = SleepingActivity(since=0)
+
+    # Act
+    rs.update(1)
+
+    # Assert
+    assert ecs.get_typed_component(eid, BrainComponent).current_goal == expected
 
 
 def test_cannibalism_blocked_by_default(ecs: ECS):

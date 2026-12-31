@@ -4,6 +4,7 @@ from tigen.ecs.core import ECS
 from zero.simulation.components import (
     ActivityComponent,
     EnergyComponent,
+    EntitiesConfigComponent,
     FamilyComponent,
     IdleActivity,
     MatingActivity,
@@ -11,8 +12,10 @@ from zero.simulation.components import (
     ReproductiveComponent,
     WellbeingComponent,
 )
-from zero.simulation.entities import EntitiesFactory
+from zero.simulation.entities import EntitiesFactory, EntityTypes
 from zero.simulation.systems.reproduction import ReproductionSystem
+
+GROWN_UP = -100  # a birthday that is long enough ago to have young
 
 
 def test_pregnancy_initiation(ecs: ECS):
@@ -23,8 +26,8 @@ def test_pregnancy_initiation(ecs: ECS):
     rs.init_system(ecs)
 
     # Create male and female animals
-    male_id = ecs.create_entity(*EntitiesFactory.create_animal("Male_Animal"))
-    female_id = ecs.create_entity(*EntitiesFactory.create_animal("Female_Animal"))
+    male_id = ecs.create_entity(*EntitiesFactory.create_animal("Male_Animal", birthday=GROWN_UP))
+    female_id = ecs.create_entity(*EntitiesFactory.create_animal("Female_Animal", birthday=GROWN_UP))
 
     # Configure reproductive components
     male_repro = ecs.get_typed_component(male_id, ReproductiveComponent)
@@ -76,6 +79,60 @@ def test_pregnancy_initiation(ecs: ECS):
     assert female_wellbeing.pregnancy.mate == male_id, "Mate ID should be stored in pregnancy"
 
 
+@pytest.mark.parametrize(
+    ("female_is_old_enough", "male_is_old_enough"),
+    [(True, True), (False, True), (True, False)],
+)
+def test_only_grown_ups_have_young(ecs: ECS, female_is_old_enough: bool, male_is_old_enough: bool):
+    """Test that both partners have to reach their fertility age first."""
+    # Arrange
+    rs = ReproductionSystem()
+    rs.init_system(ecs)
+    config = ecs.get_singleton_component(EntitiesConfigComponent)
+    fertility_age = config[EntityTypes.ANIMAL][ReproductiveComponent]["fertility_age"]
+    now = 1000
+
+    def create_animal(gender: str, is_old_enough: bool) -> int:
+        birthday = now - fertility_age if is_old_enough else now - fertility_age + 1
+        eid = ecs.create_entity(*EntitiesFactory.create_animal(birthday=birthday))
+        ecs.get_typed_component(eid, ReproductiveComponent).gender = gender
+        return eid
+
+    female_id = create_animal("F", female_is_old_enough)
+    male_id = create_animal("M", male_is_old_enough)
+    ecs.get_typed_component(female_id, FamilyComponent).mate = male_id
+    ecs.get_typed_component(male_id, FamilyComponent).mate = female_id
+    ecs.get_typed_component(female_id, ActivityComponent).activity = MatingActivity(mate=male_id, since=0)
+
+    # Act
+    rs.update(now)
+
+    # Assert
+    is_pregnant = ecs.get_typed_component(female_id, WellbeingComponent).pregnancy is not None
+    assert is_pregnant == (female_is_old_enough and male_is_old_enough)
+
+
+def test_human_without_a_free_mate_does_not_affect_animals(ecs: ECS):
+    """Test that an animal still finds a mate when a human searches for one in vain at the same time."""
+    # Arrange
+    rs = ReproductionSystem()
+    rs.init_system(ecs)
+    woman_id = ecs.create_entity(*EntitiesFactory.create_human("Woman", birthday=GROWN_UP))
+    female_id = ecs.create_entity(*EntitiesFactory.create_animal("Female_Animal", birthday=GROWN_UP))
+    male_id = ecs.create_entity(*EntitiesFactory.create_animal("Male_Animal", birthday=GROWN_UP))
+    for eid, gender in ((woman_id, "F"), (female_id, "F"), (male_id, "M")):
+        ecs.get_typed_component(eid, ReproductiveComponent).gender = gender
+        ecs.get_typed_component(eid, ActivityComponent).activity = MatingActivity(mate=-1, since=0)
+
+    # Act
+    rs.update(1)
+
+    # Assert
+    assert ecs.get_typed_component(woman_id, FamilyComponent).mate is None, "There is no man"
+    assert ecs.get_typed_component(female_id, FamilyComponent).mate == male_id
+    assert ecs.get_typed_component(male_id, FamilyComponent).mate == female_id
+
+
 @pytest.mark.skip("Mating isn't implemented in the planing phase yet, so this test is not applicable.")
 def test_both_partners_need_mating_activity(ecs: ECS):
     """Test that both partners must be in MatingActivity for pregnancy to occur."""
@@ -85,8 +142,8 @@ def test_both_partners_need_mating_activity(ecs: ECS):
     rs.init_system(ecs)
 
     # Create male and female animals
-    male_id = ecs.create_entity(*EntitiesFactory.create_animal("Male_Animal"))
-    female_id = ecs.create_entity(*EntitiesFactory.create_animal("Female_Animal"))
+    male_id = ecs.create_entity(*EntitiesFactory.create_animal("Male_Animal", birthday=GROWN_UP))
+    female_id = ecs.create_entity(*EntitiesFactory.create_animal("Female_Animal", birthday=GROWN_UP))
 
     # Configure reproductive components with high fertility
     male_repro = ecs.get_typed_component(male_id, ReproductiveComponent)
@@ -151,7 +208,7 @@ def test_no_self_mating(ecs: ECS):
     rs.init_system(ecs)
 
     # Create a single animal
-    animal_id = ecs.create_entity(*EntitiesFactory.create_animal("Lone_Animal"))
+    animal_id = ecs.create_entity(*EntitiesFactory.create_animal("Lone_Animal", birthday=GROWN_UP))
 
     # Configure reproductive component with high fertility
     repro = ecs.get_typed_component(animal_id, ReproductiveComponent)
@@ -178,8 +235,8 @@ def test_pregnancy_activity_cleared_once(ecs: ECS):
     rs.init_system(ecs)
 
     # Create male and female animals of breeding age
-    male_id = ecs.create_entity(*EntitiesFactory.create_animal("Male_Animal"))
-    female_id = ecs.create_entity(*EntitiesFactory.create_animal("Female_Animal"))
+    male_id = ecs.create_entity(*EntitiesFactory.create_animal("Male_Animal", birthday=GROWN_UP))
+    female_id = ecs.create_entity(*EntitiesFactory.create_animal("Female_Animal", birthday=GROWN_UP))
 
     # Configure reproductive components
     male_repro = ecs.get_typed_component(male_id, ReproductiveComponent)
@@ -242,10 +299,10 @@ def test_fertility_affects_pregnancy_chance(ecs: ECS):
     rs.init_system(ecs)
 
     # Create two pairs of animals with different fertility levels
-    male1_id = ecs.create_entity(*EntitiesFactory.create_animal("High_Fertility_Male"))
-    female1_id = ecs.create_entity(*EntitiesFactory.create_animal("High_Fertility_Female"))
-    male2_id = ecs.create_entity(*EntitiesFactory.create_animal("Low_Fertility_Male"))
-    female2_id = ecs.create_entity(*EntitiesFactory.create_animal("Low_Fertility_Female"))
+    male1_id = ecs.create_entity(*EntitiesFactory.create_animal("High_Fertility_Male", birthday=GROWN_UP))
+    female1_id = ecs.create_entity(*EntitiesFactory.create_animal("High_Fertility_Female", birthday=GROWN_UP))
+    male2_id = ecs.create_entity(*EntitiesFactory.create_animal("Low_Fertility_Male", birthday=GROWN_UP))
+    female2_id = ecs.create_entity(*EntitiesFactory.create_animal("Low_Fertility_Female", birthday=GROWN_UP))
 
     # Configure high fertility pair
     high_male_repro = ecs.get_typed_component(male1_id, ReproductiveComponent)
