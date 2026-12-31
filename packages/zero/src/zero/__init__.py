@@ -70,7 +70,7 @@ class ConsoleRenderSystem(System):
         day_passed = local_time.hour == 0 and local_time.day != 0
         if day_passed:
             summary: dict[str, int] = defaultdict(int)
-            for eid, etype in self.ecs.entities_by_id.items():
+            for eid, etype in self.ecs.entities_by_id.smart_enumerate():
                 if etype == EntityTypes.PLANT:
                     summary["Food"] += int(self.ecs.get_typed_component(eid, GrowthComponent).size)
                 if etype in (EntityTypes.PLANT, EntityTypes.ANIMAL, EntityTypes.HUMAN):
@@ -112,7 +112,7 @@ def setup_zero_world(ecs: ECS) -> None:
 def log_entity_summary(app: App, heading: str) -> None:
     """Log a summary of current entities in the simulation."""
     summary: dict[str, int] = defaultdict(int)
-    for eid, etype in app.ecs.entities_by_id.items():
+    for eid, etype in app.ecs.entities_by_id.smart_enumerate():
         if etype == EntityTypes.PLANT:
             summary["Food"] += int(app.ecs.get_typed_component(eid, GrowthComponent).size)
         if etype in (EntityTypes.PLANT, EntityTypes.ANIMAL, EntityTypes.HUMAN):

@@ -10,6 +10,11 @@ from typing import Any, TypeVar, cast
 
 from termcolor import colored
 
+from tigen.common.ds.generational import (
+    GenerationalContainer,
+    GenerationalDict,
+    IsolationLevel,
+)
 from tigen.common.extensions import equals
 from tigen.common.logging import Verbosity, get_logger
 from tigen.ecs.component import Component
@@ -26,26 +31,24 @@ class ECS:
     The systems (S) use this data structure to efficiently access and update the components.
     """
 
-    entities_by_id: dict[int, str]
+    entities_by_id: GenerationalContainer[str]
     entities_by_type: dict[str, set[int]]
-    components_by_entity: dict[int, dict[str, Component]]
-    components_by_type: dict[str, dict[int, Component]]
+    components_by_entity: GenerationalContainer[dict[str, Component]]
+    components_by_type: dict[str, GenerationalDict[int, Component]]
     verbosity: int = Verbosity.WARNING
     tracked_entity: int | None = None
     focus_on_entity_type: str | None = None
     immutable_entities: set[int] = set()
-    _next_id: int
 
     def __init__(
         self,
         verbosity: int = Verbosity.WARNING,
         focus_on_entity_type: str | None = None,
     ):
-        self._next_id = 0
-        self.entities_by_id: dict[int, str] = {}
+        self.entities_by_id: GenerationalContainer[str] = GenerationalContainer()
         self.entities_by_type: dict[str, set[int]] = defaultdict(set)
-        self.components_by_entity: dict[int, dict[str, Component]] = {}
-        self.components_by_type: dict[str, dict[int, Component]] = defaultdict(dict)
+        self.components_by_entity: GenerationalContainer[dict[str, Component]] = GenerationalContainer()
+        self.components_by_type: dict[str, GenerationalDict[int, Component]] = defaultdict(GenerationalDict)
         self.focus_on_entity_type = focus_on_entity_type
         self.verbosity = verbosity
 
@@ -55,7 +58,7 @@ class ECS:
         :param eid: the entity id
         :return: True if the entity exists, False otherwise
         """
-        return eid in self.entities_by_id
+        return self.entities_by_id.get_at(eid) is not None
 
     def track_entity(self, eid: int) -> bool:
         if self.focus_on_entity_type is None:
@@ -63,7 +66,7 @@ class ECS:
         if self.tracked_entity == eid:
             return True
         if self.tracked_entity is None:
-            etype = self.entities_by_id.get(eid)
+            etype = self.entities_by_id.get_at(eid)
             if etype == self.focus_on_entity_type:
                 self.tracked_entity = eid
                 return True
@@ -81,16 +84,15 @@ class ECS:
         :param components: the components to add to the entity
         :return: the entity id
         """
-        # An id is never used again: components can still hold the id of a removed entity, and it must not lead to
-        # another one.
-        eid = self._next_id
-        self._next_id += 1
-        self.entities_by_id[eid] = etype
+        # The id is the whole handle, so that it stops working once the entity is gone. The index alone would lead to
+        # the next entity in the same slot.
+        eid = self.entities_by_id.insert(etype)
         # for know, we debug the first animal we create
         if self.track_entity(eid):
             logger.warning("%s entity %s", colored("Debugging", "light_yellow"), colored(eid, "light_cyan"))
         self.entities_by_type[etype].add(eid)
-        self.components_by_entity[eid] = {}
+        result = self.components_by_entity.try_insert_at(eid, {})
+        assert result is not None, f"Failed to insert entity {eid} into components_by_entity"
         if components:
             for component in components:
                 self.add_typed_component(eid, component)
@@ -145,19 +147,22 @@ class ECS:
                 colored(eid, "light_cyan"),
                 colored(etype, "light_magenta"),
             )
-        del self.entities_by_id[eid]
+        self.entities_by_id.remove_at(eid)
         self.entities_by_type[etype].discard(eid)
-        for comp_name in self.components_by_entity.pop(eid):
-            self.components_by_type[comp_name].pop(eid, None)
+        entity_components = self.components_by_entity.get_at(eid)
+        if entity_components:
+            for comp_name in entity_components:
+                self.components_by_type[comp_name].delete(eid)
+        self.components_by_entity.remove_at(eid)
 
     def add_component(self, eid: int, comp_name: str, comp_data: Component):
-        entity_components = self.components_by_entity.get(eid)
+        entity_components = self.components_by_entity.get_at(eid)
         assert entity_components is not None
         entity_components[comp_name] = comp_data
         self.components_by_type[comp_name][eid] = comp_data
 
     def get_component(self, eid: int, comp_name: str) -> Component | None:
-        entity_components = self.components_by_entity.get(eid)
+        entity_components = self.components_by_entity.get_at(eid)
         if entity_components is None:
             return None
         return entity_components.get(comp_name)
@@ -169,7 +174,7 @@ class ECS:
         :param comp_name: the component name
         :return: True if the entity has the component, False otherwise
         """
-        entity_components = self.components_by_entity.get(eid)
+        entity_components = self.components_by_entity.get_at(eid)
         if entity_components is None:
             return False
         return comp_name in entity_components
@@ -185,13 +190,15 @@ class ECS:
             # finish the iteration if we don't have any entities with this component type
             return
 
-        entities = self.components_by_type[component_type]
-        # Entities can come and go during the loop. The copy leaves new ones for the next loop.
-        for eid in list(entities):
-            if eid not in entities:
-                continue
-            if etype is None or self.entities_by_id[eid] == etype:
+        for eid in self.components_by_type[component_type].keys(
+            allowed_mutation=IsolationLevel.ALLOW_DELETIONS, skip_empty=True
+        ):
+            if etype is None:
                 yield eid
+                continue
+            if self.entities_by_id[eid] == etype:
+                yield eid
+                continue
 
     def update_component(self, eid: int, comp_name: str, comp_data: Any, debug: bool = False):
         """
@@ -215,7 +222,7 @@ class ECS:
                 colored(comp_name, "green"),
                 comp_data,
             )
-        entity_components = self.components_by_entity.get(eid)
+        entity_components = self.components_by_entity.get_at(eid)
         assert entity_components is not None
         prev = entity_components.get(comp_name)
         if equals(prev, comp_data):
@@ -247,10 +254,9 @@ class ECS:
         :return: the component data
         """
 
-        comp_name = comp_type.__name__
-        comp = self.get_component(eid, comp_name)
         # this can be None, but changing everything to handle None is a bit too much right now
-        return cast(T, comp)
+        # This is the most frequent lookup, and cast() would cost it another function call.
+        return self.get_component(eid, comp_type.__name__)  # ty: ignore[invalid-return-type]
 
     def get_singleton_component(self, comp_type: type[T]) -> T:
         """
@@ -261,7 +267,7 @@ class ECS:
         if comp_name not in self.components_by_type:
             raise ValueError(f"Component {comp_name} not found, but expected to be a singleton")
         components = self.components_by_type[comp_name]
-        comp_data = next(iter(components.values()))
+        _, comp_data = next(components.items())
         # guaranteed to be a singleton, so we can just return the first one
         return cast(T, comp_data)
 

@@ -27,7 +27,7 @@ def test_remove_and_get():
 def test_invalid_handle_operations():
     gc = GenerationalContainer[str]()
     # Test get() on an invalid handle; should return None.
-    invalid_handle = (999, 0)
+    invalid_handle = 999
     assert gc.get(invalid_handle) is None
     # Removing using an invalid handle should raise a ValueError.
     with pytest.raises(ValueError):

@@ -97,7 +97,7 @@ def dump_tick(app: App, tick: int) -> dict:
     counts: dict[str, int] = defaultdict(int)
     entities: list[dict] = []
 
-    for eid, etype in ecs.entities_by_id.items():
+    for eid, etype in ecs.entities_by_id.smart_enumerate():
         # Skip metadata/config/world/weather singletons
         if etype in (EntityTypes.Metadata, EntityTypes.CONFIG, EntityTypes.PLANET, EntityTypes.WEATHER):
             continue

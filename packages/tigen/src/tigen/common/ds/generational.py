@@ -13,8 +13,11 @@ T = TypeVar("T")
 K = TypeVar("K")
 V = TypeVar("V")
 
-# A handle is a tuple: (index, generation)
-Handle = tuple[int, int]
+# A handle is one number: the index in the lowest 28 bits, and the generation above them.
+# 28 bits allow for 268 million slots, and keep most handles below 2**30, where Python calculates faster.
+Handle = int
+INDEX_MASK = (1 << 28) - 1
+NEXT_GENERATION = 1 << 28
 
 
 class IsolationLevel(Enum):
@@ -56,14 +59,15 @@ class Container(Protocol):
 
 
 class GenerationalContainer(Container, Generic[T]):
-    __slots__ = ("_items", "_generations", "_free_indices", "_immutable_contexts")
+    __slots__ = ("_items", "_handles", "_free_handles", "_immutable_contexts")
     _items: list[T | None]
-    _generations: list[int]
-    _free_indices: set[int]
+    _handles: list[Handle]
+    _free_handles: set[Handle]
     _immutable_contexts: list[_ImmutableIterationContext[T]]
     """
     A generic container that stores items in a list with per-slot generation counters.
     Insertions reuse free slots (bumping the generation), and deletions mark a slot as None.
+    Each slot knows its newest handle, so every lookup can tell a stale handle from a valid one.
 
     The smart_iter() method returns an iterator that obeys one of the three modes
     as controlled by IsolationLevel.
@@ -76,31 +80,32 @@ class GenerationalContainer(Container, Generic[T]):
 
     def __init__(self) -> None:
         self._items: list[T | None] = []
-        self._generations: list[int] = []
-        self._free_indices: set[int] = set()
+        self._handles: list[Handle] = []
+        self._free_handles: set[Handle] = set()
         self._immutable_contexts: list[_ImmutableIterationContext[T]] = []
 
     def free_slots(self) -> int:
-        return len(self._free_indices)
+        return len(self._free_handles)
 
     def capacity(self) -> int:
         return len(self._items)
 
     def insert(self, item: T) -> Handle:
-        if self._free_indices:
-            idx = self._free_indices.pop()
+        if self._free_handles:
+            handle = self._free_handles.pop() + NEXT_GENERATION  # Invalidate any old handle.
+            idx = handle & INDEX_MASK
             self._items[idx] = item
-            self._generations[idx] += 1  # Invalidate any old handle.
+            self._handles[idx] = handle
         else:
-            idx = len(self._items)
+            handle = len(self._items)
             self._items.append(item)
-            self._generations.append(0)
+            self._handles.append(handle)
 
-        return (idx, self._generations[idx])
+        return handle
 
     def remove(self, handle: Handle) -> None:
-        idx, gen = handle
-        if idx >= len(self._items) or self._generations[idx] != gen:
+        idx = handle & INDEX_MASK
+        if idx >= len(self._items) or self._handles[idx] != handle:
             raise ValueError("Invalid or stale handle")
         if self._items[idx] is None:
             raise ValueError("Item already deleted")
@@ -111,11 +116,11 @@ class GenerationalContainer(Container, Generic[T]):
                 if self._items[idx] is not None and idx not in ctx.deferred:
                     ctx.deferred[idx] = cast(T, self._items[idx])
         self._items[idx] = None
-        self._free_indices.add(idx)
+        self._free_handles.add(self._handles[idx])
 
     def get(self, handle: Handle) -> T | None:
-        idx, gen = handle
-        if idx >= len(self._items) or self._generations[idx] != gen:
+        idx = handle & INDEX_MASK
+        if idx >= len(self._items) or self._handles[idx] != handle:
             return None
         return self._items[idx]
 
@@ -123,65 +128,66 @@ class GenerationalContainer(Container, Generic[T]):
         """Swap the item behind a handle for another one, in the same slot."""
         if self.get(handle) is None:
             raise ValueError("Invalid or stale handle")
-        self._items[handle[0]] = item
+        self._items[handle & INDEX_MASK] = item
 
-    def try_insert_at(self, index: int, item: T) -> Handle | None:
-        """Insert item at a specific index. Returns Handle or None if slot is occupied."""
+    def try_insert_at(self, handle: Handle, item: T) -> Handle | None:
+        """Insert item under the handle of another container. Returns Handle or None if slot is occupied."""
+        index = handle & INDEX_MASK
         if index >= len(self._items):
-            old_len = len(self._items)
-            extension = index - old_len + 1
-            self._items.extend([None] * extension)
-            self._generations.extend([0] * extension)
-            self._free_indices.update(range(old_len, index + 1))
+            new_handles = list(range(len(self._items), index + 1))
+            self._items.extend([None] * len(new_handles))
+            self._handles.extend(new_handles)
+            self._free_handles.update(new_handles)
         if self._items[index] is not None:
             return None
+        self._free_handles.discard(self._handles[index])
         self._items[index] = item
-        self._free_indices.discard(index)
-        return (index, self._generations[index])
+        self._handles[index] = handle
+        return handle
 
-    def remove_at(self, index: int) -> None:
-        """Remove item at a specific index."""
-        if self.get_at(index) is None:
-            raise ValueError("Nothing at this index")
+    def remove_at(self, handle: Handle) -> None:
+        """Remove the item of a handle."""
+        if self.get_at(handle) is None:
+            raise ValueError("Nothing at this handle")
+        index = handle & INDEX_MASK
         for ctx in self._immutable_contexts:
             if ctx.current_position < index < ctx.snapshot_length:
                 if self._items[index] is not None and index not in ctx.deferred:
                     ctx.deferred[index] = cast(T, self._items[index])
         self._items[index] = None
-        self._free_indices.add(index)
+        self._free_handles.add(self._handles[index])
 
-    def get_at(self, index: int) -> T | None:
-        """Get item at a specific index."""
-        if index < 0:
-            return None
+    def get_at(self, handle: Handle) -> T | None:
+        """Get the item of a handle, or None if the handle is stale."""
+        index = handle & INDEX_MASK
         # This is the hottest call in the ECS, and catching IndexError is cheaper than checking len() every time.
         try:
-            return self._items[index]
+            return self._items[index] if self._handles[index] == handle else None
         except IndexError:
             return None
 
-    def __getitem__(self, index: int) -> T:
-        item = self.get_at(index)
+    def __getitem__(self, handle: Handle) -> T:
+        item = self.get_at(handle)
         if item is None:
-            raise KeyError(index)
+            raise KeyError(handle)
         return item
 
-    def __contains__(self, index: object) -> bool:
-        if not isinstance(index, int):
+    def __contains__(self, handle: object) -> bool:
+        if not isinstance(handle, int):
             return False
-        return 0 <= index < len(self._items) and self._items[index] is not None
+        return self.get_at(handle) is not None
 
     def smart_enumerate(
         self,
         allowed_mutation: IsolationLevel = IsolationLevel.NONE,
         skip_empty: bool = True,
     ) -> Iterator[tuple[int, T]]:
-        """Like smart_iter but yields (index, value) pairs."""
+        """Like smart_iter but yields (handle, value) pairs."""
         if allowed_mutation == IsolationLevel.NONE:
             for i, item in enumerate(self._items):
                 if skip_empty and item is None:
                     continue
-                yield (i, cast(T, item))
+                yield (self._handles[i], cast(T, item))
         elif allowed_mutation == IsolationLevel.ALLOW_DELETIONS:
             snapshot_length = len(self._items)
             frozen_free = {i for i, item in enumerate(self._items) if item is None}
@@ -191,7 +197,7 @@ class GenerationalContainer(Container, Generic[T]):
                 item = self._items[i]
                 if skip_empty and item is None:
                     continue
-                yield (i, cast(T, item))
+                yield (self._handles[i], cast(T, item))
         elif allowed_mutation == IsolationLevel.FULL:
             snapshot_length = len(self._items)
             local_ctx = _ImmutableIterationContext[T](snapshot_length)
@@ -204,7 +210,7 @@ class GenerationalContainer(Container, Generic[T]):
                         item = local_ctx.deferred[i]
                     if skip_empty and item is None:
                         continue
-                    yield (i, cast(T, item))
+                    yield (self._handles[i], cast(T, item))
             finally:
                 if local_ctx in self._immutable_contexts:
                     self._immutable_contexts.remove(local_ctx)
@@ -216,9 +222,9 @@ class GenerationalContainer(Container, Generic[T]):
         allowed_mutation: IsolationLevel = IsolationLevel.NONE,
         skip_empty: bool = True,
     ) -> Iterator[int]:
-        """Yields occupied indices."""
-        for idx, _ in self.smart_enumerate(allowed_mutation, skip_empty):
-            yield idx
+        """Yields the handles of occupied slots."""
+        for handle, _ in self.smart_enumerate(allowed_mutation, skip_empty):
+            yield handle
 
     def smart_iter(
         self,
@@ -269,7 +275,7 @@ class GenerationalContainer(Container, Generic[T]):
 
     def __len__(self) -> int:
         # Return the number of used slots.
-        return len(self._items) - len(self._free_indices)
+        return len(self._items) - len(self._free_handles)
 
 
 @dataclass(slots=True, frozen=True)
@@ -341,8 +347,9 @@ class GenerationalDict(Container, Generic[K, V]):
         allowed_mutation: IsolationLevel = IsolationLevel.NONE,
         skip_empty: bool = True,
     ) -> Iterator[K]:
-        for entry in self.items(allowed_mutation=allowed_mutation, skip_empty=skip_empty):
-            yield entry[0]
+        for entry in self._container.smart_iter(allowed_mutation=allowed_mutation, skip_empty=skip_empty):
+            if entry is not None:
+                yield entry.key
 
     def values(
         self,
