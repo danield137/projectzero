@@ -3,6 +3,7 @@ import pytest
 # These imports assume that the provided implementation is placed in a module,
 # for example in a file named generational.py.
 # Adjust the module name below as needed.
+from tigen.common.ds import generational
 from tigen.common.ds.generational import GenerationalContainer, IsolationLevel
 
 
@@ -50,6 +51,22 @@ def test_try_insert_at_accepts_each_handle_only_once():
     assert gc.try_insert_at(new, "b") == new
     assert gc.get(old) is None
     assert gc.get(new) == "b"
+
+
+def test_insert_fails_when_handles_run_out_of_slots(monkeypatch: pytest.MonkeyPatch):
+    # Two bits for the index, because the real limit of 268 million slots takes too much memory.
+    monkeypatch.setattr(generational, "INDEX_BITS", 2)
+    monkeypatch.setattr(generational, "INDEX_MASK", 3)
+    gc = GenerationalContainer[str]()
+    handles = [gc.insert(x) for x in ["A", "B", "C", "D"]]
+
+    # The next slot would get the same handle as the second item in the first slot.
+    with pytest.raises(OverflowError):
+        gc.insert("E")
+    assert len(gc) == 4
+
+    gc.remove(handles[0])
+    assert gc.get(gc.insert("E")) == "E", "A free slot can still be used"
 
 
 def test_negative_index_is_empty():

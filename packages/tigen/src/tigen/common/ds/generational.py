@@ -96,6 +96,8 @@ class GenerationalContainer(Container, Generic[T]):
             self._generations[idx] += 1  # Invalidate any old handle.
         else:
             idx = len(self._items)
+            if idx > INDEX_MASK:
+                raise OverflowError(f"No room for more than {idx:,} slots")
             self._items.append(item)
             self._generations.append(0)
 
