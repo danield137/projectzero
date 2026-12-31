@@ -503,11 +503,11 @@ class _DashboardRenderer:
                         fps_color = curses.color_pair(3)  # yellow
                     else:
                         fps_color = curses.color_pair(2)  # red
-                    text = f"  {'Refresh:':<7} {time_str} {actual_fps:.1f}/{self.target_fps:.0f} fps"
-                    self.stdscr.addstr(row, col + 2, text[: width - 2], curses.A_DIM)
+                    label = f"  {'Refresh:':<7} {time_str} "
                     fps_val = f"{actual_fps:.1f}"
-                    fps_offset = 11 + len(time_str)
-                    self.stdscr.addstr(row, col + 2 + fps_offset, fps_val, fps_color)
+                    text = f"{label}{fps_val}/{self.target_fps:.0f} fps"
+                    self.stdscr.addstr(row, col + 2, text[: width - 2], curses.A_DIM)
+                    self.stdscr.addstr(row, col + 2 + len(label), fps_val, fps_color)
                 else:
                     text = f"  {'Refresh:':<7} {time_str} ({actual_fps:.1f} fps)"
                     self.stdscr.addstr(row, col + 2, text[: width - 2], curses.A_DIM)
@@ -595,9 +595,10 @@ class _DashboardRenderer:
             return
         if width == 0:
             width = max_x - col - 1
-        rule_len = max(0, width - len(title) - 3)
+        heading = f"── {title} "
+        rule_len = max(0, width - len(heading))
         with contextlib.suppress(curses.error):
-            self.stdscr.addstr(row, col, f"── {title} ", curses.A_BOLD | curses.color_pair(4))
+            self.stdscr.addstr(row, col, heading, curses.A_BOLD | curses.color_pair(4))
             self.stdscr.addstr("─" * rule_len, curses.A_DIM | curses.color_pair(4))
 
     def _safe_addstr(self, row: int, col: int, text: str, attr: int = 0, max_col: int = 0) -> None:
