@@ -49,10 +49,6 @@ def sum_str(numbers: list[int] | list[float]) -> str:
     return f"{np.sum(numbers):.2f}"
 
 
-def percentage_str(numbers: list[int] | list[float], of: int) -> str:
-    return f"{np.sum(numbers) / of:.2f}"
-
-
 def first(numbers: list[int] | list[float]) -> str:
     if len(numbers) > 0:
         return f"{numbers[0]:.1f}"
@@ -95,7 +91,7 @@ class StatsSystem(System):
             f"H={human_count}(+{human_births}-{human_deaths}) "
             f"P={closing_stock:.1f}(+{sum_str(stats.plants_generated)}-{sum_str(stats.plants_consumed)}) "
             f"D=[{deaths}] "
-            f"Ws={percentage_str(stats.sunny, stats.reset_every)} "
+            f"Ws={avg_str(stats.sunny)} "
             f"Wr={avg_str(stats.precipitation)} "
             f"G=[{goals}] "
             f"Ah={stat_ops.avg_hunger(unified_stats, 'Animal'):.2f} "

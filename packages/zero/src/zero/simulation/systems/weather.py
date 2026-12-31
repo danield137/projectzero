@@ -47,19 +47,16 @@ class WeatherSystem(System):
         # for simplicity sake, we will have only one season, and the weather will change randomly.
         # however, to make it somewhat more realistic, we will have a 60% chance of having the same
         # weather conditions as the previous day.
-        if random.random() < 0.6:
-            # keep the same weather conditions as the previous day
-            return
-        # otherwise, generate new weather conditions
-        # TODO: technically, weather is affected by: planet distance from the sun, planet tilt,
-        # atmospheric pressure, humidity, wind, topography, etc.
-        # so, in theory, the min/max values below should be derived from the planet's properties,
-        # and the specific tile we are on, but for now, we will keep it simple.
-        new_weather_conditions = self.generate_weather_conditions(config)
-        self.ecs.update_typed_component(weather, new_weather_conditions)
-        # update the stats
+        if random.random() >= 0.6:
+            # TODO: technically, weather is affected by: planet distance from the sun, planet tilt,
+            # atmospheric pressure, humidity, wind, topography, etc.
+            # so, in theory, the min/max values below should be derived from the planet's properties,
+            # and the specific tile we are on, but for now, we will keep it simple.
+            weather_conditions = self.generate_weather_conditions(config)
+            self.ecs.update_typed_component(weather, weather_conditions)
+        # update the stats, also when the weather stays the same
         stats = self.ecs.get_singleton_component(StatsComponent)
-        stat_ops.record_precipitation(stats, new_weather_conditions.precipitation)
-        if new_weather_conditions.sunlight > 0:
+        stat_ops.record_precipitation(stats, weather_conditions.precipitation)
+        if weather_conditions.sunlight > 0:
             stat_ops.inc_sunny(stats)
         self.ecs.update_typed_singleton_component(stats)
