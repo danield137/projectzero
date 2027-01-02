@@ -39,7 +39,8 @@ def equals(a: Any, b: Any) -> bool:
     Compare any two variables for equality.
     For complex objects (classes, lists, dicts), this will do a deep comparison by default.
 
-    The ECS skips an update if this is True, so when in doubt, it has to be False.
+    The ECS skips an update if this is True, so when in doubt, it has to be False. For example, two objects of a
+    class without its own == always count as different, even if they have the same attributes.
     """
     if a is b:
         return True
