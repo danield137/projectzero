@@ -207,7 +207,7 @@ class ECS:
         Update a component for an entity.
 
         *Note*: Tries to avoid updating the component if the new data is the same as the old data.
-        Comparing takes less time than storing, and systems often pass in a new object with the same value.
+        Systems often pass in a new object with the same value, and with slots, comparing is faster than storing.
 
         :param eid: the entity id
         :param comp_name: the component name
