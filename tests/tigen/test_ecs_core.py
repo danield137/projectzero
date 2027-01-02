@@ -1,9 +1,12 @@
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import List
 
+import numpy as np
 import pytest
 
 from tigen.common.logging import Verbosity
-from tigen.ecs.component import Component, IntComponent
+from tigen.ecs.component import ClassComponent, Component, IntComponent
 from tigen.ecs.core import ECS
 
 
@@ -20,6 +23,34 @@ class PositionComponent(Component):
 
 class HealthComponent(IntComponent):
     pass
+
+
+@dataclass
+class NamedHealthComponent(IntComponent):
+    name: str = ""
+
+
+@dataclass(slots=True)
+class SlottedHealthComponent(IntComponent): ...
+
+
+class Item:
+    def __init__(self, name: str):
+        self.name = name
+
+
+@dataclass
+class InventoryComponent(ClassComponent):
+    items: list[Item]
+
+
+@dataclass(slots=True)
+class SpeedComponent(ClassComponent):
+    xy: np.ndarray
+
+
+# The value is set in __init__, or it's inherited: by a plain class, by a dataclass, and by a dataclass with slots
+VALUE_COMPONENTS = [NameComponent, HealthComponent, NamedHealthComponent, SlottedHealthComponent]
 
 
 def test_create_entity_and_get_typed_component():
@@ -64,6 +95,59 @@ def test_update_component():
     # Assert
     retrieved = ecs.get_typed_component(entity_id, NameComponent)
     assert retrieved.value == "Updated", "Component should be updated with new value"
+
+
+@pytest.mark.parametrize("component", VALUE_COMPONENTS)
+def test_update_with_a_new_value_is_stored(component: Callable[[int], Component]):
+    # Arrange
+    ecs = ECS()
+    entity_id = ecs.create_entity("TestEntity", [component(10)])
+
+    # Act
+    ecs.update_typed_component(entity_id, component(3))
+
+    # Assert
+    assert ecs.get_typed_component(entity_id, component).value == 3
+
+
+@pytest.mark.parametrize("component", VALUE_COMPONENTS)
+def test_update_that_changes_nothing_is_skipped(component: Callable[[int], Component]):
+    # Arrange
+    ecs = ECS()
+    first = component(10)
+    entity_id = ecs.create_entity("TestEntity", [first])
+
+    # Act
+    ecs.update_typed_component(entity_id, component(10))
+
+    # Assert
+    assert ecs.get_typed_component(entity_id, component) is first
+
+
+def test_update_compares_objects_in_a_component_by_their_content():
+    # Arrange
+    ecs = ECS()
+    first = InventoryComponent([Item("axe")])
+    other = InventoryComponent([Item("bow")])
+    entity_id = ecs.create_entity("TestEntity", [first])
+
+    # Act and assert
+    ecs.update_typed_component(entity_id, InventoryComponent([Item("axe")]))
+    assert ecs.get_typed_component(entity_id, InventoryComponent) is first
+    ecs.update_typed_component(entity_id, other)
+    assert ecs.get_typed_component(entity_id, InventoryComponent) is other
+
+
+def test_update_component_with_numpy_array():
+    # Arrange
+    ecs = ECS()
+    entity_id = ecs.create_entity("TestEntity", [SpeedComponent(np.array([1.0, 0.0]))])
+
+    # Act
+    ecs.update_typed_component(entity_id, SpeedComponent(np.array([0.0, 2.0])))
+
+    # Assert
+    assert ecs.get_typed_component(entity_id, SpeedComponent).xy.tolist() == [0.0, 2.0]
 
 
 def test_has_component():

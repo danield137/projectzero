@@ -50,9 +50,18 @@ def equals(a: Any, b: Any) -> bool:
         return True
     # For classes, we will compare all attributes
     if hasattr(a, "__dict__") and hasattr(b, "__dict__"):
-        return equals(a.__dict__, b.__dict__)
+        if not equals(a.__dict__, b.__dict__):
+            return False
+        # Fields that are inherited from a class with slots aren't in __dict__.
+        for name in getattr(a, "__dataclass_fields__", ()):
+            if name not in a.__dict__ and not equals(getattr(a, name, None), getattr(b, name, None)):
+                return False
+        return True
 
-    return a == b
+    try:
+        return bool(a == b)
+    except ValueError:
+        return False  # numpy arrays can't be compared like this, so treat them as different
 
 
 def deep_freeze(obj: Any) -> Any:

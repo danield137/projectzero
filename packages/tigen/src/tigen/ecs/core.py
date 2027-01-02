@@ -207,6 +207,7 @@ class ECS:
         Update a component for an entity.
 
         *Note*: Tries to avoid updating the component if the new data is the same as the old data.
+        Comparing takes less time than storing, and systems often pass in a new object with the same value.
 
         :param eid: the entity id
         :param comp_name: the component name
@@ -227,7 +228,8 @@ class ECS:
         entity_components = self.components_by_entity.get_at(eid)
         assert entity_components is not None
         prev = entity_components.get(comp_name)
-        if equals(prev, comp_data):
+        # equals() starts with the same check, but this saves the call for components that were changed in place
+        if prev is comp_data or equals(prev, comp_data):
             return
         if debug and self.verbosity == Verbosity.DEBUG:
             logger.debug(
