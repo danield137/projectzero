@@ -45,6 +45,10 @@ class HighScoreComponent(ScoreComponent):
     pass
 
 
+class RouteComponent(Component):
+    __slots__ = ("goal",)  # only set once the goal is known
+
+
 class BehaviorComponent(Component):
     def __init__(self, action: Callable[[], None]):
         self.action = action
@@ -157,6 +161,20 @@ def test_update_with_another_function_is_stored():
 
     # Assert
     assert ecs.get_typed_component(entity_id, BehaviorComponent).action is attack
+
+
+def test_update_that_sets_a_slot_to_none_is_stored():
+    # Arrange
+    ecs = ECS()
+    entity_id = ecs.create_entity("TestEntity", [RouteComponent()])
+    new = RouteComponent()
+    new.goal = None
+
+    # Act
+    ecs.update_typed_component(entity_id, new)
+
+    # Assert
+    assert ecs.get_typed_component(entity_id, RouteComponent) is new
 
 
 @pytest.mark.parametrize(

@@ -5,6 +5,8 @@ from functools import cache
 from types import MappingProxyType, MemberDescriptorType
 from typing import Any
 
+UNSET = object()  # stands for a slot that was never set
+
 
 def debug_enabled() -> bool:
     try:
@@ -77,7 +79,7 @@ def equals(a: Any, b: Any) -> bool:
         return False
 
     slots = slots_unknown_to_eq(type(a))
-    return not slots or all(equals(getattr(a, name, None), getattr(b, name, None)) for name in slots)
+    return not slots or all(equals(getattr(a, name, UNSET), getattr(b, name, UNSET)) for name in slots)
 
 
 def deep_freeze(obj: Any) -> Any:
