@@ -3,8 +3,9 @@ import enum
 import heapq
 import math
 import random
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from itertools import islice
 from typing import Any
 
 from tigen.common.math import Vector, cosine
@@ -64,6 +65,24 @@ class MemQuery:
         return MemQuery(where=lambda f: f.tag == tag)
 
 
+def find_facts(md: MemoryData, q: MemQuery) -> Iterable[MemoryFact]:
+    """Find the facts that match every part of the query, each of them once."""
+    facts = md.ltm
+    if md.stm:
+        # a fact in STM is newer than the one with the same uid in LTM
+        facts = facts | {f.uid: f for f in md.stm}
+    if q.uid is not None:
+        facts = {q.uid: facts[q.uid]} if q.uid in facts else {}
+
+    found: Iterable[MemoryFact] = facts.values()
+    fact_type = q.fact_type
+    if fact_type is not None:
+        found = (f for f in found if isinstance(f, fact_type))
+    if q.where is not None:
+        found = filter(q.where, found)
+    return found
+
+
 @dataclass(slots=True)
 class Memory(abc.ABC):
     @abc.abstractmethod
@@ -85,10 +104,7 @@ class PerfectMemory(Memory):
         md.ltm[fact.uid] = fact
 
     def recall(self, md: MemoryData, q: MemQuery, now: int) -> list[MemoryFact]:
-        cand = (fact for facts in (md.ltm.values(), md.stm) for fact in facts)
-        if q.where:
-            cand = filter(q.where, cand)
-        return list(cand)[: q.k]
+        return list(islice(find_facts(md, q), q.k))
 
     def forget(self, md: MemoryData, uid: str) -> None:
         """Forget a fact by UID."""
@@ -153,9 +169,7 @@ class ImperfectMemory(Memory):
             noise = rng.gauss(0.0, self.RETRIEVAL_NOISE_SD)
             return act + sim + noise
 
-        # Candidates from both LTM and STM, without materializing full lists
-        candidates = (f for facts in (md.ltm.values(), md.stm) for f in facts if not q.where or q.where(f))
-        results = heapq.nlargest(q.k, candidates, key=score)
+        results = heapq.nlargest(q.k, find_facts(md, q), key=score)
         md.rng_state = rng.getrandbits(64)
         return results
 

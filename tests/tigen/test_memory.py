@@ -1,4 +1,15 @@
-from tigen.ai.memory import MemoryData, MemoryFact, MemQuery, PerfectMemory
+import pytest
+from tigen.ai.memory import ImperfectMemory, Memory, MemoryData, MemoryFact, MemQuery, PerfectMemory
+
+
+class PlaceFact(MemoryFact):
+    """A type of fact of its own, to search for."""
+
+
+@pytest.fixture(params=[PerfectMemory, ImperfectMemory])
+def memory(request: pytest.FixtureRequest) -> Memory:
+    """Every kind of memory, one after the other."""
+    return request.param()
 
 
 def test_memory_fact_creation():
@@ -99,3 +110,66 @@ def test_perfect_memory_forget_fact():
     # Assert
     assert "test1" not in memory_data.ltm  # Fact should be forgotten
     assert len(list(memory_data.all())) == 0  # No facts should remain in STM or LTM
+
+
+def test_perfect_memory_recalls_the_oldest_facts_first():
+    """Test that recall returns the first k facts that match."""
+    # Arrange
+    memory = PerfectMemory()
+    memory_data = MemoryData()
+    for uid, tag in [("a", "food"), ("b", "home"), ("c", "food"), ("d", "food")]:
+        memory.remember(memory_data, MemoryFact(uid, tag, 0, None))
+
+    # Act
+    facts = memory.recall(memory_data, MemQuery(where=lambda f: f.tag == "food", k=2), 1)
+
+    # Assert
+    assert [fact.uid for fact in facts] == ["a", "c"]
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        pytest.param(MemQuery(uid="b"), {"b"}, id="id"),
+        pytest.param(MemQuery(uid="unknown"), set(), id="unknown id"),
+        pytest.param(MemQuery(fact_type=PlaceFact), {"c", "d"}, id="type"),
+        pytest.param(MemQuery(fact_type=PlaceFact, where=lambda f: f.tag == "home"), {"c"}, id="type and condition"),
+        pytest.param(MemQuery(uid="a", fact_type=PlaceFact), set(), id="id of another type"),
+        pytest.param(MemQuery(uid="a", where=lambda f: f.tag == "home"), set(), id="id with another tag"),
+        pytest.param(MemQuery(), {"a", "b", "c", "d"}, id="everything"),
+    ],
+)
+def test_recall_only_returns_what_the_query_asks_for(memory: Memory, query: MemQuery, expected: set[str]):
+    """Test that a fact has to match the id, the type and the condition of a query."""
+    # Arrange
+    memory_data = MemoryData()
+    memory.remember(memory_data, MemoryFact("a", "food", 0, None))
+    memory.remember(memory_data, MemoryFact("b", "home", 0, None))
+    memory.remember(memory_data, PlaceFact("c", "home", 0, None))
+    memory.remember(memory_data, PlaceFact("d", "lake", 0, None))
+
+    # Act
+    facts = memory.recall(memory_data, query, 1)
+
+    # Assert
+    assert {fact.uid for fact in facts} == expected
+
+
+@pytest.mark.parametrize(
+    "query",
+    [pytest.param(MemQuery(uid="a"), id="id"), pytest.param(MemQuery(where=lambda f: f.uid == "a"), id="condition")],
+)
+def test_recall_returns_a_fact_once_in_its_newest_version(memory: Memory, query: MemQuery):
+    """Test that a fact that was remembered several times is only recalled once."""
+    # Arrange
+    memory_data = MemoryData()
+    memory.remember(memory_data, MemoryFact("a", "food", 0, "old"))
+    memory.tick(memory_data, 1.0, ImperfectMemory.STM_SPAN_TICKS)  # moves it to the long-term memory
+    memory.remember(memory_data, MemoryFact("a", "food", 301, "newer"))
+    memory.remember(memory_data, MemoryFact("a", "food", 302, "newest"))
+
+    # Act
+    facts = memory.recall(memory_data, query, 303)
+
+    # Assert
+    assert [fact.value for fact in facts] == ["newest"]

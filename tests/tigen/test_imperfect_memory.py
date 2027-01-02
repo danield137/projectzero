@@ -101,13 +101,6 @@ def test_imperfect_memory_recall_with_equal_scores():
     assert [fact.uid for fact in results] == ["first", "second"], "Should return the oldest of the equal facts"
 
 
-def test_imperfect_memory_recall_with_where():
-    """Test recalling facts with where condition."""
-    # This test is expected to fail due to a bug in ImperfectMemory.recall
-    # when using the where parameter with ctx=None
-    pass
-
-
 def test_imperfect_memory_recall_by_tag():
     """Test recalling facts by tag using MemQuery.tag_eq."""
     # Arrange
