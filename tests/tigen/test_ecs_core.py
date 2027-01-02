@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List
 
 import numpy as np
@@ -34,14 +34,20 @@ class NamedHealthComponent(IntComponent):
 class SlottedHealthComponent(IntComponent): ...
 
 
-class Item:
-    def __init__(self, name: str):
-        self.name = name
+class ScoreComponent(Component):
+    __slots__ = ("value",)
+
+    def __init__(self, value: int):
+        self.value = value
 
 
-@dataclass
-class InventoryComponent(ClassComponent):
-    items: list[Item]
+class HighScoreComponent(ScoreComponent):
+    pass
+
+
+class BehaviorComponent(Component):
+    def __init__(self, action: Callable[[], None]):
+        self.action = action
 
 
 @dataclass(slots=True)
@@ -49,8 +55,21 @@ class SpeedComponent(ClassComponent):
     xy: np.ndarray
 
 
-# The value is set in __init__, or it's inherited: by a plain class, by a dataclass, and by a dataclass with slots
-VALUE_COMPONENTS = [NameComponent, HealthComponent, NamedHealthComponent, SlottedHealthComponent]
+@dataclass
+class TargetComponent(ClassComponent):
+    entity: int
+    distance: float = field(init=False)
+
+
+# Python keeps the value of each of these in a different way
+VALUE_COMPONENTS = [
+    NameComponent,  # in __dict__
+    HealthComponent,  # in a slot of the base class
+    NamedHealthComponent,  # in a slot of the base class, next to a field in __dict__
+    SlottedHealthComponent,  # in a slot of the base class, without a __dict__
+    ScoreComponent,  # in a slot that isn't a dataclass field
+    HighScoreComponent,  # in a slot of the base class that isn't a dataclass field
+]
 
 
 def test_create_entity_and_get_typed_component():
@@ -124,30 +143,39 @@ def test_update_that_changes_nothing_is_skipped(component: Callable[[int], Compo
     assert ecs.get_typed_component(entity_id, component) is first
 
 
-def test_update_compares_objects_in_a_component_by_their_content():
+def test_update_with_another_function_is_stored():
     # Arrange
+    def run_away() -> None: ...
+
+    def attack() -> None: ...
+
     ecs = ECS()
-    first = InventoryComponent([Item("axe")])
-    other = InventoryComponent([Item("bow")])
-    entity_id = ecs.create_entity("TestEntity", [first])
-
-    # Act and assert
-    ecs.update_typed_component(entity_id, InventoryComponent([Item("axe")]))
-    assert ecs.get_typed_component(entity_id, InventoryComponent) is first
-    ecs.update_typed_component(entity_id, other)
-    assert ecs.get_typed_component(entity_id, InventoryComponent) is other
-
-
-def test_update_component_with_numpy_array():
-    # Arrange
-    ecs = ECS()
-    entity_id = ecs.create_entity("TestEntity", [SpeedComponent(np.array([1.0, 0.0]))])
+    entity_id = ecs.create_entity("TestEntity", [BehaviorComponent(run_away)])
 
     # Act
-    ecs.update_typed_component(entity_id, SpeedComponent(np.array([0.0, 2.0])))
+    ecs.update_typed_component(entity_id, BehaviorComponent(attack))
 
     # Assert
-    assert ecs.get_typed_component(entity_id, SpeedComponent).xy.tolist() == [0.0, 2.0]
+    assert ecs.get_typed_component(entity_id, BehaviorComponent).action is attack
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        pytest.param(SpeedComponent(np.array([1.0, 0.0])), SpeedComponent(np.array([0.0, 2.0])), id="numpy arrays"),
+        pytest.param(TargetComponent(5), TargetComponent(5), id="a field that was never set"),
+    ],
+)
+def test_update_is_stored_if_comparing_fails(old: Component, new: Component):
+    # Arrange
+    ecs = ECS()
+    entity_id = ecs.create_entity("TestEntity", [old])
+
+    # Act
+    ecs.update_typed_component(entity_id, new)
+
+    # Assert
+    assert ecs.get_typed_component(entity_id, type(new)) is new
 
 
 def test_has_component():

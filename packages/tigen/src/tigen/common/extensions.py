@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import sys
-from types import MappingProxyType
+from functools import cache
+from types import MappingProxyType, MemberDescriptorType
 from typing import Any
 
 
@@ -21,10 +22,24 @@ def debug_enabled() -> bool:
     return False
 
 
+@cache
+def slots_unknown_to_eq(cls: type) -> tuple[str, ...]:
+    """Get the names of the slots that == doesn't compare, because it only knows the fields of a dataclass."""
+    fields = vars(cls).get("__dataclass_fields__", {}) if "__eq__" in vars(cls) else {}
+    return tuple(
+        name
+        for base in cls.__mro__
+        for name, attribute in vars(base).items()
+        if isinstance(attribute, MemberDescriptorType) and not (name in fields and fields[name].compare)
+    )
+
+
 def equals(a: Any, b: Any) -> bool:
     """
     Compare any two variables for equality.
     For complex objects (classes, lists, dicts), this will do a deep comparison by default.
+
+    The ECS skips an update if this is True, so when in doubt, it has to be False.
     """
     if a is b:
         return True
@@ -49,19 +64,19 @@ def equals(a: Any, b: Any) -> bool:
                 return False
         return True
     # For classes, we will compare all attributes
-    if hasattr(a, "__dict__") and hasattr(b, "__dict__"):
-        if not equals(a.__dict__, b.__dict__):
-            return False
-        # Fields that are inherited from a class with slots aren't in __dict__.
-        for name in getattr(a, "__dataclass_fields__", ()):
-            if name not in a.__dict__ and not equals(getattr(a, name, None), getattr(b, name, None)):
-                return False
-        return True
+    if hasattr(a, "__dict__") and hasattr(b, "__dict__") and not equals(a.__dict__, b.__dict__):
+        return False
 
+    # Objects such as functions don't have their content in __dict__, so == has to agree
     try:
-        return bool(a == b)
-    except ValueError:
-        return False  # numpy arrays can't be compared like this, so treat them as different
+        same = bool(a == b)
+    except Exception:
+        same = False  # for example, == fails for numpy arrays, and for fields that were never set
+    if not same:
+        return False
+
+    slots = slots_unknown_to_eq(type(a))
+    return not slots or all(equals(getattr(a, name, None), getattr(b, name, None)) for name in slots)
 
 
 def deep_freeze(obj: Any) -> Any:
