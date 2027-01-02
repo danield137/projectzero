@@ -1,9 +1,12 @@
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import List
 
+import numpy as np
 import pytest
 
 from tigen.common.logging import Verbosity
-from tigen.ecs.component import Component, IntComponent
+from tigen.ecs.component import ClassComponent, Component, IntComponent
 from tigen.ecs.core import ECS
 
 
@@ -20,6 +23,76 @@ class PositionComponent(Component):
 
 class HealthComponent(IntComponent):
     pass
+
+
+@dataclass
+class NamedHealthComponent(IntComponent):
+    name: str = ""
+
+
+@dataclass(slots=True)
+class SlottedHealthComponent(IntComponent): ...
+
+
+class ScoreComponent(Component):
+    __slots__ = ("value",)
+
+    def __init__(self, value: int):
+        self.value = value
+
+
+class HighScoreComponent(ScoreComponent):
+    pass
+
+
+class RouteComponent(Component):
+    __slots__ = ("goal",)
+
+    def __init__(self, *goal: int | None):
+        if goal:  # otherwise, the slot is never set
+            self.goal = goal[0]
+
+
+@dataclass(slots=True)
+class EnemyComponent(ClassComponent):
+    name: str
+    health: int
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, EnemyComponent) and self.name == other.name
+
+
+class BehaviorComponent(Component):
+    def __init__(self, action: Callable[[], None]):
+        self.action = action
+
+
+def run_away() -> None: ...
+
+
+def attack() -> None: ...
+
+
+@dataclass(slots=True)
+class SpeedComponent(ClassComponent):
+    xy: np.ndarray
+
+
+@dataclass
+class TargetComponent(ClassComponent):
+    entity: int
+    distance: float = field(init=False)
+
+
+# Python keeps the value of each of these in a different way
+VALUE_COMPONENTS = [
+    NameComponent,  # in __dict__
+    HealthComponent,  # in a slot of the base class
+    NamedHealthComponent,  # in a slot of the base class, next to a field in __dict__
+    SlottedHealthComponent,  # in a slot of the base class, without a __dict__
+    ScoreComponent,  # in a slot that isn't a dataclass field
+    HighScoreComponent,  # in a slot of the base class that isn't a dataclass field
+]
 
 
 def test_create_entity_and_get_typed_component():
@@ -64,6 +137,57 @@ def test_update_component():
     # Assert
     retrieved = ecs.get_typed_component(entity_id, NameComponent)
     assert retrieved.value == "Updated", "Component should be updated with new value"
+
+
+@pytest.mark.parametrize("component", VALUE_COMPONENTS)
+def test_update_with_a_new_value_is_stored(component: Callable[[int], Component]):
+    # Arrange
+    ecs = ECS()
+    entity_id = ecs.create_entity("TestEntity", [component(10)])
+
+    # Act
+    ecs.update_typed_component(entity_id, component(3))
+
+    # Assert
+    assert ecs.get_typed_component(entity_id, component).value == 3
+
+
+@pytest.mark.parametrize("component", VALUE_COMPONENTS)
+def test_update_that_changes_nothing_is_skipped(component: Callable[[int], Component]):
+    # Arrange
+    ecs = ECS()
+    first = component(10)
+    entity_id = ecs.create_entity("TestEntity", [first])
+
+    # Act
+    ecs.update_typed_component(entity_id, component(10))
+
+    # Assert
+    assert ecs.get_typed_component(entity_id, component) is first
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        pytest.param(BehaviorComponent(run_away), BehaviorComponent(attack), id="another function"),
+        pytest.param(EnemyComponent("rat", 10), EnemyComponent("rat", 3), id="== leaves out what changed"),
+        pytest.param(RouteComponent(), RouteComponent(None), id="a slot that was never set is now None"),
+        pytest.param(
+            SpeedComponent(np.array([1.0, 0.0])), SpeedComponent(np.array([0.0, 2.0])), id="== fails for numpy"
+        ),
+        pytest.param(TargetComponent(5), TargetComponent(5), id="== fails for a field that was never set"),
+    ],
+)
+def test_update_is_stored_when_in_doubt(old: Component, new: Component):
+    # Arrange
+    ecs = ECS()
+    entity_id = ecs.create_entity("TestEntity", [old])
+
+    # Act
+    ecs.update_typed_component(entity_id, new)
+
+    # Assert
+    assert ecs.get_typed_component(entity_id, type(new)) is new
 
 
 def test_has_component():
