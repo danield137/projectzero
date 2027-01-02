@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import abc
 import enum
 import heapq
@@ -50,6 +52,23 @@ class MemoryData:
         """Check if a fact with the given UID exists in either STM or LTM."""
         return uid in self.ltm or any(fact.uid == uid for fact in self.stm)
 
+    def find(self, q: MemQuery) -> Iterable[MemoryFact]:
+        """Find the facts that match every part of the query, each of them once."""
+        facts = self.ltm
+        if self.stm:
+            # a fact in STM is newer than the one with the same uid in LTM
+            facts = facts | {f.uid: f for f in self.stm}
+        if q.uid is not None:
+            facts = {q.uid: facts[q.uid]} if q.uid in facts else {}
+
+        found: Iterable[MemoryFact] = facts.values()
+        fact_type = q.fact_type
+        if fact_type is not None:
+            found = (f for f in found if isinstance(f, fact_type))
+        if q.where is not None:
+            found = filter(q.where, found)
+        return found
+
 
 @dataclass(slots=True, frozen=True)
 class MemQuery:
@@ -60,27 +79,9 @@ class MemQuery:
     k: int = 5
 
     @staticmethod
-    def tag_eq(tag: str) -> "MemQuery":
+    def tag_eq(tag: str) -> MemQuery:
         """Create a query for a specific tag."""
         return MemQuery(where=lambda f: f.tag == tag)
-
-
-def find_facts(md: MemoryData, q: MemQuery) -> Iterable[MemoryFact]:
-    """Find the facts that match every part of the query, each of them once."""
-    facts = md.ltm
-    if md.stm:
-        # a fact in STM is newer than the one with the same uid in LTM
-        facts = facts | {f.uid: f for f in md.stm}
-    if q.uid is not None:
-        facts = {q.uid: facts[q.uid]} if q.uid in facts else {}
-
-    found: Iterable[MemoryFact] = facts.values()
-    fact_type = q.fact_type
-    if fact_type is not None:
-        found = (f for f in found if isinstance(f, fact_type))
-    if q.where is not None:
-        found = filter(q.where, found)
-    return found
 
 
 @dataclass(slots=True)
@@ -104,7 +105,7 @@ class PerfectMemory(Memory):
         md.ltm[fact.uid] = fact
 
     def recall(self, md: MemoryData, q: MemQuery, now: int) -> list[MemoryFact]:
-        return list(islice(find_facts(md, q), q.k))
+        return list(islice(md.find(q), q.k))
 
     def forget(self, md: MemoryData, uid: str) -> None:
         """Forget a fact by UID."""
@@ -169,7 +170,7 @@ class ImperfectMemory(Memory):
             noise = rng.gauss(0.0, self.RETRIEVAL_NOISE_SD)
             return act + sim + noise
 
-        results = heapq.nlargest(q.k, find_facts(md, q), key=score)
+        results = heapq.nlargest(q.k, md.find(q), key=score)
         md.rng_state = rng.getrandbits(64)
         return results
 
