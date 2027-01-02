@@ -26,13 +26,14 @@ def debug_enabled() -> bool:
 
 @cache
 def slots_unknown_to_eq(cls: type) -> tuple[str, ...]:
-    """Get the names of the slots that == doesn't compare, because it only knows the fields of a dataclass."""
-    fields = vars(cls).get("__dataclass_fields__", {}) if "__eq__" in vars(cls) else {}
+    """Get the names of the slots that the == of a class never looks at, also the inherited ones."""
+    code = getattr(cls.__eq__, "__code__", None)  # == of built-in classes has none
+    names_in_eq = code.co_names if code else ()
     return tuple(
         name
         for base in cls.__mro__
         for name, attribute in vars(base).items()
-        if isinstance(attribute, MemberDescriptorType) and not (name in fields and fields[name].compare)
+        if isinstance(attribute, MemberDescriptorType) and name not in names_in_eq
     )
 
 

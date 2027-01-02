@@ -46,12 +46,31 @@ class HighScoreComponent(ScoreComponent):
 
 
 class RouteComponent(Component):
-    __slots__ = ("goal",)  # only set once the goal is known
+    __slots__ = ("goal",)
+
+    def __init__(self, *goal: int | None):
+        if goal:  # otherwise, the slot is never set
+            self.goal = goal[0]
+
+
+@dataclass(slots=True)
+class EnemyComponent(ClassComponent):
+    name: str
+    health: int
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, EnemyComponent) and self.name == other.name
 
 
 class BehaviorComponent(Component):
     def __init__(self, action: Callable[[], None]):
         self.action = action
+
+
+def run_away() -> None: ...
+
+
+def attack() -> None: ...
 
 
 @dataclass(slots=True)
@@ -147,44 +166,19 @@ def test_update_that_changes_nothing_is_skipped(component: Callable[[int], Compo
     assert ecs.get_typed_component(entity_id, component) is first
 
 
-def test_update_with_another_function_is_stored():
-    # Arrange
-    def run_away() -> None: ...
-
-    def attack() -> None: ...
-
-    ecs = ECS()
-    entity_id = ecs.create_entity("TestEntity", [BehaviorComponent(run_away)])
-
-    # Act
-    ecs.update_typed_component(entity_id, BehaviorComponent(attack))
-
-    # Assert
-    assert ecs.get_typed_component(entity_id, BehaviorComponent).action is attack
-
-
-def test_update_that_sets_a_slot_to_none_is_stored():
-    # Arrange
-    ecs = ECS()
-    entity_id = ecs.create_entity("TestEntity", [RouteComponent()])
-    new = RouteComponent()
-    new.goal = None
-
-    # Act
-    ecs.update_typed_component(entity_id, new)
-
-    # Assert
-    assert ecs.get_typed_component(entity_id, RouteComponent) is new
-
-
 @pytest.mark.parametrize(
     ("old", "new"),
     [
-        pytest.param(SpeedComponent(np.array([1.0, 0.0])), SpeedComponent(np.array([0.0, 2.0])), id="numpy arrays"),
-        pytest.param(TargetComponent(5), TargetComponent(5), id="a field that was never set"),
+        pytest.param(BehaviorComponent(run_away), BehaviorComponent(attack), id="another function"),
+        pytest.param(EnemyComponent("rat", 10), EnemyComponent("rat", 3), id="== leaves out what changed"),
+        pytest.param(RouteComponent(), RouteComponent(None), id="a slot that was never set is now None"),
+        pytest.param(
+            SpeedComponent(np.array([1.0, 0.0])), SpeedComponent(np.array([0.0, 2.0])), id="== fails for numpy"
+        ),
+        pytest.param(TargetComponent(5), TargetComponent(5), id="== fails for a field that was never set"),
     ],
 )
-def test_update_is_stored_if_comparing_fails(old: Component, new: Component):
+def test_update_is_stored_when_in_doubt(old: Component, new: Component):
     # Arrange
     ecs = ECS()
     entity_id = ecs.create_entity("TestEntity", [old])
